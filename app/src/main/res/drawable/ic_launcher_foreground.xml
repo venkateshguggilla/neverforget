@@ -16,13 +16,13 @@
     </group>
     <!-- Ring in the background colour separates the badge from the bell. -->
     <path
-        android:fillColor="#FF1F2A87"
+        android:fillColor="#FF0B5ED7"
         android:pathData="M68,68m-12.5,0a12.5,12.5 0,1 1,25 0a12.5,12.5 0,1 1,-25 0" />
     <path
-        android:fillColor="#FFFFB300"
+        android:fillColor="#FFFFC107"
         android:pathData="M68,68m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
     <path
-        android:strokeColor="#FF1A237E"
+        android:strokeColor="#FF052C65"
         android:strokeWidth="2.6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"

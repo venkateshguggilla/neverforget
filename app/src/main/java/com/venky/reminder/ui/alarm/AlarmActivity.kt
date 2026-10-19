@@ -17,10 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +32,8 @@ import com.venky.reminder.R
 import com.venky.reminder.alarm.AlarmService
 import com.venky.reminder.alarm.ReminderNotifier
 import com.venky.reminder.alarm.ReminderReceiver
+import com.venky.reminder.ui.bs.BsButton
+import com.venky.reminder.ui.bs.BsVariant
 import com.venky.reminder.ui.theme.ReminderTheme
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -124,13 +124,15 @@ private fun AlarmScreen(title: String, onSnooze: () -> Unit, onDone: () -> Unit)
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(56.dp))
-            Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                Text("Done", style = MaterialTheme.typography.titleLarge)
-            }
+            BsButton("Done", onClick = onDone, large = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
-            OutlinedButton(onClick = onSnooze, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                Text("Snooze ${ReminderNotifier.SNOOZE_MINUTES} min", style = MaterialTheme.typography.titleLarge)
-            }
+            BsButton(
+                "Snooze ${ReminderNotifier.SNOOZE_MINUTES} min",
+                onClick = onSnooze,
+                large = true,
+                variant = BsVariant.OUTLINE_PRIMARY,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

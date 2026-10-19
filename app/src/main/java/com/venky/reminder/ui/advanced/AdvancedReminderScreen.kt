@@ -1,6 +1,6 @@
 package com.venky.reminder.ui.advanced
 
-import android.text.format.DateFormat
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,31 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,10 +30,15 @@ import com.venky.reminder.ui.AlertOptions
 import com.venky.reminder.ui.DateButton
 import com.venky.reminder.ui.TimeButton
 import com.venky.reminder.ui.UnitDropdown
-import java.time.Instant
+import com.venky.reminder.ui.bs.BsButton
+import com.venky.reminder.ui.bs.BsButtonGroup
+import com.venky.reminder.ui.bs.BsHelp
+import com.venky.reminder.ui.bs.BsLabel
+import com.venky.reminder.ui.bs.BsSectionTitle
+import com.venky.reminder.ui.bs.BsSwitch
+import com.venky.reminder.ui.bs.BsTextField
+import com.venky.reminder.ui.theme.LocalBsColors
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -88,31 +74,26 @@ fun AdvancedReminderScreen(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        OutlinedTextField(
+        BsTextField(
             value = state.title,
             onValueChange = viewModel::onTitleChange,
-            label = { Text("Title") },
-            singleLine = true,
-            isError = state.titleError != null,
-            supportingText = state.titleError?.let { { Text(it) } },
+            label = "Title",
+            placeholder = "What should I remind you about?",
+            error = state.titleError,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Next,
             ),
-            modifier = Modifier.fillMaxWidth(),
         )
 
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            AdvancedMode.entries.forEachIndexed { index, mode ->
-                SegmentedButton(
-                    selected = state.mode == mode,
-                    onClick = { viewModel.onModeChange(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(index, AdvancedMode.entries.size),
-                ) { Text(mode.label) }
-            }
-        }
+        BsButtonGroup(
+            options = AdvancedMode.entries.map { it to it.label },
+            selected = state.mode,
+            onSelect = viewModel::onModeChange,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         when (state.mode) {
             AdvancedMode.REPEAT -> RepeatSection(state, viewModel)
@@ -121,21 +102,19 @@ fun AdvancedReminderScreen(
         RemindBeforeSection(state, viewModel)
         AlertOptions(state.alert, viewModel::onAlertChange)
 
-        Button(
+        BsButton(
+            text = if (state.editing) "Save changes" else "Save reminder",
             onClick = { viewModel.save() },
             enabled = !state.saving,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(if (state.editing) "Save changes" else "Save reminder")
-        }
+        )
     }
 }
 
 @Composable
 private fun RepeatSection(state: AdvancedReminderState, viewModel: AdvancedReminderViewModel) {
-    Text("Repeat", style = MaterialTheme.typography.titleSmall)
     AmountAndUnitRow(
-        prefix = "Every",
+        label = "Repeat every",
         amount = state.every,
         onAmountChange = viewModel::onEveryChange,
         error = state.everyError,
@@ -144,76 +123,88 @@ private fun RepeatSection(state: AdvancedReminderState, viewModel: AdvancedRemin
         onUnitChange = viewModel::onUnitChange,
     )
 
-    Text("Starts", style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        DateButton(state.startDate, viewModel::onStartDateChange, Modifier.weight(1f))
-        TimeButton(state.startTime, viewModel::onStartTimeChange, Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            BsLabel("Start date")
+            DateButton(state.startDate, viewModel::onStartDateChange, Modifier.fillMaxWidth())
+        }
+        Column(Modifier.weight(1f)) {
+            BsLabel("Start time")
+            TimeButton(state.startTime, viewModel::onStartTimeChange, Modifier.fillMaxWidth())
+        }
     }
 }
 
 @Composable
 private fun DatesSection(state: AdvancedReminderState, viewModel: AdvancedReminderViewModel) {
-    Text("Pick dates", style = MaterialTheme.typography.titleSmall)
-    MultiDateCalendar(
-        selected = state.dates,
-        onToggle = viewModel::onToggleDate,
-        today = LocalDate.now(),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            if (state.dates.isEmpty()) "No dates picked"
-            else state.dates.sorted().joinToString { it.format(shortDateFormat) },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+    Column {
+        BsLabel("Pick dates")
+        MultiDateCalendar(
+            selected = state.dates,
+            onToggle = viewModel::onToggleDate,
+            today = LocalDate.now(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, LocalBsColors.current.border, MaterialTheme.shapes.small)
+                .padding(8.dp),
         )
-        if (state.dates.isNotEmpty()) TextButton(onClick = viewModel::onClearDates) { Text("Clear") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (state.dates.isEmpty()) "No dates picked"
+                else state.dates.sorted().joinToString { it.format(shortDateFormat) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = LocalBsColors.current.muted,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.dates.isNotEmpty()) {
+                TextButton(onClick = viewModel::onClearDates) { Text("Clear", color = LocalBsColors.current.link) }
+            }
+        }
     }
 
-    Text("At", style = MaterialTheme.typography.titleSmall)
-    TimeButton(state.timeOfDay, viewModel::onTimeOfDayChange, Modifier.fillMaxWidth())
-    state.datesError?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    Column {
+        BsLabel("At")
+        TimeButton(state.timeOfDay, viewModel::onTimeOfDayChange, Modifier.fillMaxWidth())
+        state.datesError?.let { BsHelp(it, error = true) }
     }
 }
 
 @Composable
 private fun RemindBeforeSection(state: AdvancedReminderState, viewModel: AdvancedReminderViewModel) {
     val beforeUnits = state.remindBeforeUnits
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Remind before", style = MaterialTheme.typography.titleSmall)
-            Text(
-                if (beforeUnits.isEmpty()) "Not available for minute cycles"
-                else "Get an early heads-up before each reminder",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                BsSectionTitle("Remind before")
+                BsHelp(
+                    if (beforeUnits.isEmpty()) "Not available for minute cycles"
+                    else "Get an early heads-up before each reminder"
+                )
+            }
+            BsSwitch(
+                checked = state.remindBeforeOn,
+                onCheckedChange = viewModel::onRemindBeforeToggle,
+                enabled = beforeUnits.isNotEmpty(),
             )
         }
-        Switch(
-            checked = state.remindBeforeOn,
-            onCheckedChange = viewModel::onRemindBeforeToggle,
-            enabled = beforeUnits.isNotEmpty(),
-        )
-    }
-    if (state.remindBeforeOn && state.remindBeforeUnit != null) {
-        AmountAndUnitRow(
-            prefix = null,
-            amount = state.remindBeforeAmount,
-            onAmountChange = viewModel::onRemindBeforeAmountChange,
-            error = state.remindBeforeError,
-            unit = state.remindBeforeUnit,
-            units = beforeUnits,
-            onUnitChange = viewModel::onRemindBeforeUnitChange,
-            unitLabel = "Before",
-        )
+        if (state.remindBeforeOn && state.remindBeforeUnit != null) {
+            AmountAndUnitRow(
+                label = "Amount",
+                amount = state.remindBeforeAmount,
+                onAmountChange = viewModel::onRemindBeforeAmountChange,
+                error = state.remindBeforeError,
+                unit = state.remindBeforeUnit,
+                units = beforeUnits,
+                onUnitChange = viewModel::onRemindBeforeUnitChange,
+                unitLabel = "Before",
+            )
+        }
     }
 }
 
 @Composable
 private fun AmountAndUnitRow(
-    prefix: String?,
+    label: String,
     amount: String,
     onAmountChange: (String) -> Unit,
     error: String?,
@@ -223,13 +214,11 @@ private fun AmountAndUnitRow(
     unitLabel: String = "Unit",
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
+        BsTextField(
             value = amount,
             onValueChange = onAmountChange,
-            label = { Text(prefix ?: "Amount") },
-            singleLine = true,
-            isError = error != null,
-            supportingText = error?.let { { Text(it) } },
+            label = label,
+            error = error,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             modifier = Modifier.weight(1f),
         )

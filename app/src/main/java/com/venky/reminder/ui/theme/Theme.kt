@@ -1,25 +1,167 @@
 package com.venky.reminder.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Bootstrap 5.3 palette. */
+object Bs {
+    val Primary = Color(0xFF0D6EFD)
+    val PrimaryHover = Color(0xFF0B5ED7)
+    val Secondary = Color(0xFF6C757D)
+    val Success = Color(0xFF198754)
+    val Danger = Color(0xFFDC3545)
+    val Warning = Color(0xFFFFC107)
+    val White = Color(0xFFFFFFFF)
+
+    // Light mode
+    val Body = Color(0xFF212529)
+    val Border = Color(0xFFDEE2E6)
+    val SecondaryBg = Color(0xFFE9ECEF)
+    val TertiaryBg = Color(0xFFF8F9FA)
+    val Muted = Color(0xFF6C757D)
+
+    // Dark mode
+    val DarkBody = Color(0xFFDEE2E6)
+    val DarkBg = Color(0xFF212529)
+    val DarkBorder = Color(0xFF495057)
+    val DarkSecondaryBg = Color(0xFF343A40)
+    val DarkTertiaryBg = Color(0xFF2B3035)
+    val DarkMuted = Color(0xFFADB5BD)
+    val DarkPrimaryText = Color(0xFF6EA8FE)
+    val DarkDangerText = Color(0xFFEA868F)
+}
+
+/** Colors Material's scheme has no slot for: Bootstrap's semantic colors. */
+@Immutable
+data class BsColors(
+    val success: Color,
+    val warning: Color,
+    val border: Color,
+    val muted: Color,
+    /** Link / outline-button text: brighter blue in dark mode, as in Bootstrap. */
+    val link: Color,
+)
+
+val LocalBsColors = staticCompositionLocalOf {
+    BsColors(Bs.Success, Bs.Warning, Bs.Border, Bs.Muted, Bs.Primary)
+}
+
+private val LightColors = lightColorScheme(
+    primary = Bs.Primary,
+    onPrimary = Bs.White,
+    primaryContainer = Color(0xFFCFE2FF),
+    onPrimaryContainer = Color(0xFF052C65),
+    inversePrimary = Bs.DarkPrimaryText,
+    secondary = Bs.Secondary,
+    onSecondary = Bs.White,
+    secondaryContainer = Bs.SecondaryBg,
+    onSecondaryContainer = Bs.Body,
+    tertiary = Bs.Success,
+    onTertiary = Bs.White,
+    background = Bs.White,
+    onBackground = Bs.Body,
+    surface = Bs.White,
+    onSurface = Bs.Body,
+    surfaceVariant = Bs.TertiaryBg,
+    onSurfaceVariant = Bs.Muted,
+    surfaceTint = Color.Transparent,
+    surfaceContainerLowest = Bs.White,
+    surfaceContainerLow = Bs.TertiaryBg,
+    surfaceContainer = Bs.TertiaryBg,
+    surfaceContainerHigh = Bs.White,
+    surfaceContainerHighest = Bs.SecondaryBg,
+    outline = Bs.Border,
+    outlineVariant = Bs.Border,
+    error = Bs.Danger,
+    onError = Bs.White,
+    errorContainer = Color(0xFFF8D7DA),
+    onErrorContainer = Color(0xFF58151C),
+    inverseSurface = Bs.Body,
+    inverseOnSurface = Bs.White,
+    scrim = Color(0x80000000),
+)
+
+private val DarkColors = darkColorScheme(
+    primary = Bs.Primary,
+    onPrimary = Bs.White,
+    primaryContainer = Color(0xFF031633),
+    onPrimaryContainer = Bs.DarkPrimaryText,
+    inversePrimary = Bs.Primary,
+    secondary = Bs.Secondary,
+    onSecondary = Bs.White,
+    secondaryContainer = Bs.DarkSecondaryBg,
+    onSecondaryContainer = Bs.DarkBody,
+    tertiary = Bs.Success,
+    onTertiary = Bs.White,
+    background = Bs.DarkBg,
+    onBackground = Bs.DarkBody,
+    surface = Bs.DarkBg,
+    onSurface = Bs.DarkBody,
+    surfaceVariant = Bs.DarkTertiaryBg,
+    onSurfaceVariant = Bs.DarkMuted,
+    surfaceTint = Color.Transparent,
+    surfaceContainerLowest = Color(0xFF1A1D20),
+    surfaceContainerLow = Bs.DarkTertiaryBg,
+    surfaceContainer = Bs.DarkTertiaryBg,
+    surfaceContainerHigh = Bs.DarkSecondaryBg,
+    surfaceContainerHighest = Bs.DarkSecondaryBg,
+    outline = Bs.DarkBorder,
+    outlineVariant = Bs.DarkBorder,
+    error = Bs.DarkDangerText,
+    onError = Bs.DarkBg,
+    errorContainer = Color(0xFF2C0B0E),
+    onErrorContainer = Bs.DarkDangerText,
+    inverseSurface = Bs.DarkBody,
+    inverseOnSurface = Bs.DarkBg,
+    scrim = Color(0x99000000),
+)
+
+/** Bootstrap's 0.375rem / 0.5rem corners instead of Material's large rounding. */
+private val BsShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(6.dp),
+    large = RoundedCornerShape(8.dp),
+    extraLarge = RoundedCornerShape(8.dp),
+)
+
+/** Bootstrap headings are weight 500; body text is 16sp. */
+private val BsTypography = Typography().run {
+    copy(
+        titleLarge = titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium),
+        titleMedium = titleMedium.copy(fontWeight = FontWeight.Medium),
+        titleSmall = titleSmall.copy(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
+        labelLarge = labelLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal),
+    )
+}
 
 @Composable
 fun ReminderTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    val colors = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
+    val bsColors = if (dark) {
+        BsColors(Bs.Success, Bs.Warning, Bs.DarkBorder, Bs.DarkMuted, Bs.DarkPrimaryText)
+    } else {
+        BsColors(Bs.Success, Bs.Warning, Bs.Border, Bs.Muted, Bs.Primary)
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    CompositionLocalProvider(LocalBsColors provides bsColors) {
+        MaterialTheme(
+            colorScheme = if (dark) DarkColors else LightColors,
+            shapes = BsShapes,
+            typography = BsTypography,
+            content = content,
+        )
+    }
 }

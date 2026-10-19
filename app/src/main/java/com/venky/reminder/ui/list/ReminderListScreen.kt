@@ -1,34 +1,36 @@
 package com.venky.reminder.ui.list
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.venky.reminder.R
 import com.venky.reminder.data.ReminderEntity
+import com.venky.reminder.ui.bs.BsBadge
+import com.venky.reminder.ui.bs.BsListGroup
+import com.venky.reminder.ui.bs.BsSwitch
+import com.venky.reminder.ui.theme.LocalBsColors
 
 @Composable
 fun ReminderListScreen(
@@ -44,7 +46,7 @@ fun ReminderListScreen(
             Text(
                 "No reminders yet. Add one from the Simple or Advanced tab.",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalBsColors.current.muted,
                 textAlign = TextAlign.Center,
             )
         }
@@ -56,65 +58,79 @@ fun ReminderListScreen(
         onUndoable("Deleted \"${reminder.title}\"") { viewModel.undoDelete(reminder) }
     }
 
-    LazyColumn(Modifier.fillMaxSize()) {
-        section("Upcoming", current.upcoming, onEdit, viewModel::setEnabled, onDelete)
-        section("Paused", current.paused, onEdit, viewModel::setEnabled, onDelete)
-        section("Done", current.done, onEdit, viewModel::setEnabled, onDelete)
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val success = LocalBsColors.current.success
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        section("Upcoming", primary, current.upcoming, onEdit, viewModel::setEnabled, onDelete)
+        section("Paused", secondary, current.paused, onEdit, viewModel::setEnabled, onDelete)
+        section("Done", success, current.done, onEdit, viewModel::setEnabled, onDelete)
+        item { Spacer(Modifier.padding(bottom = 16.dp)) }
     }
 }
 
+/** An `<h6>` with a count badge, then the reminders in one `.list-group`. */
 private fun LazyListScope.section(
     title: String,
+    badgeColor: Color,
     reminders: List<ReminderEntity>,
     onEdit: (ReminderEntity) -> Unit,
     onToggle: (ReminderEntity, Boolean) -> Unit,
     onDelete: (ReminderEntity) -> Unit,
 ) {
     if (reminders.isEmpty()) return
-    item(key = "header-$title") {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
-        )
-    }
-    items(reminders, key = { it.id }) { reminder ->
-        ReminderRow(reminder, onEdit, onToggle, onDelete)
-        HorizontalDivider()
+    item(key = "section-$title") {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.width(8.dp))
+                BsBadge(reminders.size.toString(), badgeColor)
+            }
+            BsListGroup {
+                reminders.forEach { reminder ->
+                    Item(onClick = { onEdit(reminder) }) {
+                        ReminderRowContent(reminder, onToggle, onDelete)
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun ReminderRow(
+private fun RowScope.ReminderRowContent(
     reminder: ReminderEntity,
-    onEdit: (ReminderEntity) -> Unit,
     onToggle: (ReminderEntity, Boolean) -> Unit,
     onDelete: (ReminderEntity) -> Unit,
 ) {
     val status = reminder.status
-    ListItem(
-        modifier = Modifier.clickable { onEdit(reminder) },
-        headlineContent = {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 reminder.title,
-                textDecoration = if (status == ReminderStatus.DONE) TextDecoration.LineThrough else null,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (status == ReminderStatus.DONE) LocalBsColors.current.muted else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f, fill = false),
             )
-        },
-        supportingContent = { Text(reminder.summary()) },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                // A finished reminder can't be resumed; editing it gives it a new time instead.
-                if (status != ReminderStatus.DONE) {
-                    Switch(
-                        checked = reminder.enabled,
-                        onCheckedChange = { onToggle(reminder, it) },
-                    )
-                }
-                IconButton(onClick = { onDelete(reminder) }) {
-                    Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete ${reminder.title}")
-                }
+            if (status == ReminderStatus.DONE) {
+                Spacer(Modifier.width(8.dp))
+                BsBadge("Done", LocalBsColors.current.success)
             }
-        },
-    )
+        }
+        Text(reminder.summary(), style = MaterialTheme.typography.bodySmall, color = LocalBsColors.current.muted)
+    }
+    // A finished reminder can't be resumed; editing it gives it a new time instead.
+    if (status != ReminderStatus.DONE) {
+        BsSwitch(checked = reminder.enabled, onCheckedChange = { onToggle(reminder, it) })
+    }
+    IconButton(onClick = { onDelete(reminder) }) {
+        Icon(
+            painterResource(R.drawable.ic_delete),
+            contentDescription = "Delete ${reminder.title}",
+            tint = MaterialTheme.colorScheme.error,
+        )
+    }
 }

@@ -12,15 +12,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +39,7 @@ import androidx.core.content.ContextCompat
 import com.venky.reminder.R
 import com.venky.reminder.model.ReminderType
 import com.venky.reminder.ui.advanced.AdvancedReminderScreen
+import com.venky.reminder.ui.bs.BsNavTabs
 import com.venky.reminder.ui.edit.EditOneTimeScreen
 import com.venky.reminder.ui.list.ReminderListScreen
 import com.venky.reminder.ui.simple.SimpleReminderScreen
@@ -101,7 +103,14 @@ fun MainScreen() {
 
     Scaffold(
         topBar = {
+            // Bootstrap's `.navbar.bg-primary` with white text.
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White,
+                ),
                 title = {
                     Text(
                         when (route) {
@@ -132,16 +141,7 @@ fun MainScreen() {
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (route) {
                 Route.Home -> {
-                    PrimaryTabRow(selectedTabIndex = selectedTab) {
-                        tabs.forEachIndexed { index, (title, icon) ->
-                            Tab(
-                                selected = selectedTab == index,
-                                onClick = { selectedTab = index },
-                                text = { Text(title) },
-                                icon = { Icon(painterResource(icon), contentDescription = null) },
-                            )
-                        }
-                    }
+                    BsNavTabs(tabs = tabs, selected = selectedTab, onSelect = { selectedTab = it })
                     when (selectedTab) {
                         0 -> SimpleReminderScreen(onMessage = showMessage)
                         else -> AdvancedReminderScreen(onMessage = showMessage)

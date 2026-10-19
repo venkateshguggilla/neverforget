@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -123,9 +122,9 @@ private fun DayCell(
         modifier = Modifier
             .padding(3.dp)
             .aspectRatio(1f)
-            .clip(CircleShape)
+            .clip(MaterialTheme.shapes.small)
             .then(if (selected) Modifier.background(colors.primary) else Modifier)
-            .then(if (isToday && !selected) Modifier.border(1.dp, colors.primary, CircleShape) else Modifier)
+            .then(if (isToday && !selected) Modifier.border(1.dp, colors.primary, MaterialTheme.shapes.small) else Modifier)
             .toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
             .semantics { contentDescription = date.format(dayDescriptionFormat) }
             .alpha(if (enabled) 1f else 0.38f),

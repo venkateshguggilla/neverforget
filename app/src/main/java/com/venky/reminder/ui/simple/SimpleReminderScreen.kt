@@ -8,10 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +22,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.venky.reminder.alarm.ReminderNotifier
 import com.venky.reminder.model.ReminderUnit
 import com.venky.reminder.ui.AlertOptions
+import com.venky.reminder.ui.bs.BsButton
+import com.venky.reminder.ui.bs.BsTextField
 import com.venky.reminder.ui.UnitDropdown
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -55,32 +53,27 @@ fun SimpleReminderScreen(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        OutlinedTextField(
+        BsTextField(
             value = state.title,
             onValueChange = viewModel::onTitleChange,
-            label = { Text("Title") },
-            singleLine = true,
-            isError = state.titleError != null,
-            supportingText = state.titleError?.let { { Text(it) } },
+            label = "Title",
+            placeholder = "What should I remind you about?",
+            error = state.titleError,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Next,
             ),
-            modifier = Modifier.fillMaxWidth(),
         )
 
-        Text("Remind me in", style = MaterialTheme.typography.titleSmall)
-
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
+            BsTextField(
                 value = state.amount,
                 onValueChange = viewModel::onAmountChange,
-                label = { Text("Amount") },
-                singleLine = true,
-                isError = state.amountError != null,
-                supportingText = state.amountError?.let { { Text(it) } },
+                label = "Remind me in",
+                placeholder = "e.g. 15",
+                error = state.amountError,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done,
@@ -97,12 +90,11 @@ fun SimpleReminderScreen(
 
         AlertOptions(state.alert, viewModel::onAlertChange)
 
-        Button(
+        BsButton(
+            text = "Save reminder",
             onClick = { viewModel.save() },
             enabled = !state.saving,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Save reminder")
-        }
+        )
     }
 }

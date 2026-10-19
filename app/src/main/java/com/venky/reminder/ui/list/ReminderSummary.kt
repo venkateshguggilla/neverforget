@@ -28,7 +28,7 @@ fun ReminderEntity.summary(zone: ZoneId = ZoneId.systemDefault()): String {
         ReminderType.SPECIFIC_DATES -> if (dates.size == 1) "1 date" else "${dates.size} dates"
     }
     val next = triggerAt?.let { "next ${Instant.ofEpochMilli(it).atZone(zone).format(dateTimeFormat)}" }
-        ?: if (type == ReminderType.ONE_TIME) "done" else "nothing left to fire"
+        ?: if (type == ReminderType.ONE_TIME) null else "nothing left to fire" // the list shows a "Done" badge
     val headsUp = if (remindBeforeAmount != null && remindBeforeUnit != null) {
         "${remindBeforeUnit.format(remindBeforeAmount.toLong())} heads-up"
     } else {

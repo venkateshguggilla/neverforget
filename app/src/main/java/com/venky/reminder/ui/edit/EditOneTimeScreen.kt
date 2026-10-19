@@ -8,10 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +18,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.venky.reminder.ui.AlertOptions
+import com.venky.reminder.ui.bs.BsButton
+import com.venky.reminder.ui.bs.BsHelp
+import com.venky.reminder.ui.bs.BsLabel
+import com.venky.reminder.ui.bs.BsTextField
 import com.venky.reminder.ui.DateButton
 import com.venky.reminder.ui.TimeButton
 import java.time.format.DateTimeFormatter
@@ -51,39 +51,38 @@ fun EditOneTimeScreen(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        OutlinedTextField(
+        BsTextField(
             value = state.title,
             onValueChange = viewModel::onTitleChange,
-            label = { Text("Title") },
-            singleLine = true,
-            isError = state.titleError != null,
-            supportingText = state.titleError?.let { { Text(it) } },
+            label = "Title",
+            error = state.titleError,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Done,
             ),
-            modifier = Modifier.fillMaxWidth(),
         )
 
-        Text("Remind me on", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DateButton(state.date, viewModel::onDateChange, Modifier.weight(1f))
-            TimeButton(state.time, viewModel::onTimeChange, Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                BsLabel("Date")
+                DateButton(state.date, viewModel::onDateChange, Modifier.fillMaxWidth())
+            }
+            Column(Modifier.weight(1f)) {
+                BsLabel("Time")
+                TimeButton(state.time, viewModel::onTimeChange, Modifier.fillMaxWidth())
+            }
         }
-        state.timeError?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
+        state.timeError?.let { BsHelp(it, error = true) }
 
         AlertOptions(state.alert, viewModel::onAlertChange)
 
-        Button(
+        BsButton(
+            text = "Save changes",
             onClick = { viewModel.save() },
             enabled = !state.saving,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Save changes")
-        }
+        )
     }
 }
