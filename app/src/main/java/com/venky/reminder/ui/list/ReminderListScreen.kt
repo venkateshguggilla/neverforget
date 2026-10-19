@@ -28,12 +28,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.venky.reminder.R
 import com.venky.reminder.data.ReminderEntity
 import com.venky.reminder.ui.bs.BsBadge
+import com.venky.reminder.ui.bs.BsButton
 import com.venky.reminder.ui.bs.BsListGroup
 import com.venky.reminder.ui.bs.BsSwitch
 import com.venky.reminder.ui.theme.LocalBsColors
 
 @Composable
 fun ReminderListScreen(
+    onAdd: () -> Unit,
     onEdit: (ReminderEntity) -> Unit,
     onUndoable: (message: String, undo: () -> Unit) -> Unit,
     viewModel: ReminderListViewModel = viewModel(factory = ReminderListViewModel.Factory),
@@ -43,12 +45,15 @@ fun ReminderListScreen(
 
     if (current.isEmpty) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-            Text(
-                "No reminders yet. Add one from the Simple or Advanced tab.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = LocalBsColors.current.muted,
-                textAlign = TextAlign.Center,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    "No reminders yet.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = LocalBsColors.current.muted,
+                    textAlign = TextAlign.Center,
+                )
+                BsButton("+ New reminder", onClick = onAdd)
+            }
         }
         return
     }

@@ -33,6 +33,7 @@ private val triggerFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.ME
 @Composable
 fun SimpleReminderScreen(
     onMessage: (String) -> Unit,
+    onSaved: () -> Unit = {},
     viewModel: SimpleReminderViewModel = viewModel(factory = SimpleReminderViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -45,6 +46,7 @@ fun SimpleReminderScreen(
                 if (ReminderNotifier.canNotify(context)) message
                 else "$message, but notifications are turned off for NeverForget"
             )
+            onSaved()
         }
     }
 

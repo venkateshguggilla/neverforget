@@ -50,30 +50,30 @@ private val tabs = listOf(
     "Advanced" to R.drawable.ic_tab_advanced,
 )
 
-/** Screens, kept as a string so they survive rotation and process death. */
+/** Screens, kept as a string so they survive rotation and process death. The list is home. */
 private sealed interface Route {
-    data object Home : Route
     data object List : Route
+    /** New reminder: the Simple and Advanced tabs. */
+    data object Add : Route
     data class Edit(val id: Long, val type: ReminderType) : Route
 
     fun encode(): String = when (this) {
-        Home -> "home"
         List -> "list"
+        Add -> "add"
         is Edit -> "edit:$id:${type.name}"
     }
 
     /** Where back goes from here; null at the top. */
     fun parent(): Route? = when (this) {
-        Home -> null
-        List -> Home
-        is Edit -> List
+        List -> null
+        Add, is Edit -> List
     }
 
     companion object {
         fun decode(value: String): Route = when {
-            value == "list" -> List
+            value == "add" -> Add
             value.startsWith("edit:") -> value.split(":").let { Edit(it[1].toLong(), ReminderType.valueOf(it[2])) }
-            else -> Home
+            else -> List
         }
     }
 }
@@ -81,7 +81,7 @@ private sealed interface Route {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen() {
-    var routeKey by rememberSaveable { mutableStateOf(Route.Home.encode()) }
+    var routeKey by rememberSaveable { mutableStateOf(Route.List.encode()) }
     val route = Route.decode(routeKey)
     val navigate: (Route) -> Unit = { routeKey = it.encode() }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -114,8 +114,8 @@ fun MainScreen() {
                 title = {
                     Text(
                         when (route) {
-                            Route.Home -> stringResource(R.string.app_name)
-                            Route.List -> "My reminders"
+                            Route.List -> stringResource(R.string.app_name)
+                            Route.Add -> "New reminder"
                             is Route.Edit -> "Edit reminder"
                         }
                     )
@@ -128,9 +128,9 @@ fun MainScreen() {
                     }
                 },
                 actions = {
-                    if (route == Route.Home) {
-                        IconButton(onClick = { navigate(Route.List) }) {
-                            Icon(painterResource(R.drawable.ic_list), contentDescription = "My reminders")
+                    if (route == Route.List) {
+                        IconButton(onClick = { navigate(Route.Add) }) {
+                            Icon(painterResource(R.drawable.ic_add), contentDescription = "New reminder")
                         }
                     }
                 },
@@ -140,17 +140,19 @@ fun MainScreen() {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (route) {
-                Route.Home -> {
-                    BsNavTabs(tabs = tabs, selected = selectedTab, onSelect = { selectedTab = it })
-                    when (selectedTab) {
-                        0 -> SimpleReminderScreen(onMessage = showMessage)
-                        else -> AdvancedReminderScreen(onMessage = showMessage)
-                    }
-                }
                 Route.List -> ReminderListScreen(
+                    onAdd = { navigate(Route.Add) },
                     onEdit = { navigate(Route.Edit(it.id, it.type)) },
                     onUndoable = showUndo,
                 )
+                Route.Add -> {
+                    BsNavTabs(tabs = tabs, selected = selectedTab, onSelect = { selectedTab = it })
+                    // Back to the list once saved, where the new reminder shows up.
+                    when (selectedTab) {
+                        0 -> SimpleReminderScreen(onMessage = showMessage, onSaved = { navigate(Route.List) })
+                        else -> AdvancedReminderScreen(onMessage = showMessage, onSaved = { navigate(Route.List) })
+                    }
+                }
                 is Route.Edit -> when (route.type) {
                     ReminderType.ONE_TIME -> EditOneTimeScreen(
                         id = route.id,
