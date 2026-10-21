@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,7 +54,7 @@ class AlarmActivity : ComponentActivity() {
             ReminderTheme {
                 AlarmScreen(
                     title = title,
-                    onSnooze = { respond(ReminderReceiver.ACTION_SNOOZE) },
+                    onSnooze = { minutes -> respond(ReminderReceiver.ACTION_SNOOZE, minutes) },
                     onDone = { respond(ReminderReceiver.ACTION_DONE) },
                 )
             }
@@ -64,11 +65,12 @@ class AlarmActivity : ComponentActivity() {
         }
     }
 
-    private fun respond(action: String) {
+    private fun respond(action: String, snoozeMinutes: Int? = null) {
         sendBroadcast(
             Intent(this, ReminderReceiver::class.java)
                 .setAction(action)
                 .putExtra(ReminderReceiver.EXTRA_REMINDER_ID, reminderId)
+                .apply { if (snoozeMinutes != null) putExtra(ReminderReceiver.EXTRA_SNOOZE_MINUTES, snoozeMinutes) }
         )
         finish()
     }
@@ -97,7 +99,7 @@ class AlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlarmScreen(title: String, onSnooze: () -> Unit, onDone: () -> Unit) {
+private fun AlarmScreen(title: String, onSnooze: (minutes: Int) -> Unit, onDone: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxSize()) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -125,14 +127,24 @@ private fun AlarmScreen(title: String, onSnooze: () -> Unit, onDone: () -> Unit)
             )
             Spacer(Modifier.height(56.dp))
             BsButton("Done", onClick = onDone, large = true, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(16.dp))
-            BsButton(
-                "Snooze ${ReminderNotifier.SNOOZE_MINUTES} min",
-                onClick = onSnooze,
-                large = true,
-                variant = BsVariant.OUTLINE_PRIMARY,
-                modifier = Modifier.fillMaxWidth(),
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "Snooze for",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                ReminderNotifier.SNOOZE_OPTIONS.forEach { minutes ->
+                    BsButton(
+                        "$minutes min",
+                        onClick = { onSnooze(minutes) },
+                        large = true,
+                        variant = BsVariant.OUTLINE_PRIMARY,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }

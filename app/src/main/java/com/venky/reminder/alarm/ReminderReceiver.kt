@@ -18,7 +18,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 val kind = intent.getStringExtra(EXTRA_KIND)?.let(AlarmKind::valueOf) ?: AlarmKind.MAIN
                 ({ app.engine.onAlarm(id, kind) })
             }
-            ACTION_SNOOZE -> ({ app.engine.snooze(id) })
+            ACTION_SNOOZE -> {
+                val minutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, ReminderNotifier.DEFAULT_SNOOZE_MINUTES)
+                ({ app.engine.snooze(id, minutes) })
+            }
             ACTION_DONE -> ({ app.engine.done(id) })
             else -> return
         }
@@ -39,5 +42,6 @@ class ReminderReceiver : BroadcastReceiver() {
         const val ACTION_DONE = "com.venky.reminder.action.DONE"
         const val EXTRA_REMINDER_ID = "reminder_id"
         const val EXTRA_KIND = "kind"
+        const val EXTRA_SNOOZE_MINUTES = "snooze_minutes"
     }
 }

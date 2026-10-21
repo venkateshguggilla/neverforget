@@ -44,12 +44,16 @@ class ReminderEngine(
         }
     }
 
-    /** Snooze button: hide or stop the alert and bring it back later. The schedule is untouched. */
-    suspend fun snooze(id: Long, now: Long = System.currentTimeMillis()) = mutex.withLock {
+    /** Snooze chip: hide or stop the alert and bring it back in [minutes]. The schedule is untouched. */
+    suspend fun snooze(
+        id: Long,
+        minutes: Int = ReminderNotifier.DEFAULT_SNOOZE_MINUTES,
+        now: Long = System.currentTimeMillis(),
+    ) = mutex.withLock {
         AlarmService.stopIfRinging(context, id)
         ReminderNotifier.cancel(context, id)
         val reminder = repository.getById(id) ?: return@withLock
-        setSnooze(reminder.copy(snoozeCount = 0), now + SNOOZE_MILLIS)
+        setSnooze(reminder.copy(snoozeCount = 0), now + minutes.coerceAtLeast(1) * 60_000L)
     }
 
     /**
@@ -158,6 +162,7 @@ class ReminderEngine(
     }
 
     private companion object {
-        const val SNOOZE_MILLIS = ReminderNotifier.SNOOZE_MINUTES * 60_000L
+        /** Auto-snooze after an unanswered alarm. */
+        const val SNOOZE_MILLIS = ReminderNotifier.DEFAULT_SNOOZE_MINUTES * 60_000L
     }
 }

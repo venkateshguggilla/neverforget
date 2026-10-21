@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -30,7 +32,11 @@ object ReminderNotifier {
     private const val CHANNEL_HEADS_UP = "heads_up"
     private const val CHANNEL_ALARM = "alarm"
     private const val SOUND_CHANNEL_PREFIX = "reminder_"
-    const val SNOOZE_MINUTES = 10
+    /** Snooze choices offered as chips, in minutes. */
+    val SNOOZE_OPTIONS = listOf(5, 10, 15)
+
+    /** Used for auto-snooze and anything without a chosen length. */
+    const val DEFAULT_SNOOZE_MINUTES = 10
 
     private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
     private val dateTimeFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
@@ -69,8 +75,7 @@ object ReminderNotifier {
         val notification = builder(context, reminder, soundChannel(context, reminder), AlarmKind.MAIN)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .addAction(0, "Snooze $SNOOZE_MINUTES min", actionIntent(context, reminder.id, ReminderReceiver.ACTION_SNOOZE))
-            .addAction(0, "Done", actionIntent(context, reminder.id, ReminderReceiver.ACTION_DONE))
+            .withSnoozeChips(context, reminder, text)
             .build()
         notify(context, AlarmKind.MAIN.requestCode(reminder.id), notification)
     }
@@ -118,8 +123,7 @@ object ReminderNotifier {
             .setAutoCancel(false)
             .setFullScreenIntent(alarmScreen, true)
             .setContentIntent(alarmScreen)
-            .addAction(0, "Snooze $SNOOZE_MINUTES min", actionIntent(context, reminder.id, ReminderReceiver.ACTION_SNOOZE))
-            .addAction(0, "Done", actionIntent(context, reminder.id, ReminderReceiver.ACTION_DONE))
+            .withSnoozeChips(context, reminder, "Ringing…")
             .build()
 
     /** After an alarm rang [rings] times with no answer. */
@@ -164,13 +168,42 @@ object ReminderNotifier {
         AlarmKind.entries.forEach { manager.cancel(it.requestCode(reminderId)) }
     }
 
-    private fun actionIntent(context: Context, reminderId: Long, action: String): PendingIntent =
+    /**
+     * Snooze 5 / 10 / 15 and Done as chips. Android shows at most three action buttons,
+     * so these live in a custom layout used when the notification is expanded or pops up;
+     * the collapsed notification keeps the standard title and text.
+     */
+    private fun NotificationCompat.Builder.withSnoozeChips(
+        context: Context,
+        reminder: ReminderEntity,
+        text: String,
+    ): NotificationCompat.Builder {
+        val views = RemoteViews(context.packageName, R.layout.notification_reminder).apply {
+            setTextViewText(R.id.title, reminder.title)
+            setTextViewText(R.id.text, text)
+            SNOOZE_CHIP_IDS.zip(SNOOZE_OPTIONS).forEach { (viewId, minutes) ->
+                setTextViewText(viewId, context.getString(R.string.snooze_minutes, minutes))
+                setOnClickPendingIntent(viewId, actionIntent(context, reminder.id, ReminderReceiver.ACTION_SNOOZE, minutes))
+            }
+            setOnClickPendingIntent(R.id.done, actionIntent(context, reminder.id, ReminderReceiver.ACTION_DONE))
+        }
+        return setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomBigContentView(views)
+            .setCustomHeadsUpContentView(views)
+    }
+
+    private val SNOOZE_CHIP_IDS = listOf(R.id.snooze_5, R.id.snooze_10, R.id.snooze_15)
+
+    private fun actionIntent(context: Context, reminderId: Long, action: String, minutes: Int? = null): PendingIntent =
         PendingIntent.getBroadcast(
             context,
             AlarmKind.MAIN.requestCode(reminderId),
             Intent(context, ReminderReceiver::class.java)
                 .setAction(action)
-                .putExtra(ReminderReceiver.EXTRA_REMINDER_ID, reminderId),
+                // Extras don't make PendingIntents distinct; the data URI does, so each chip keeps its own length.
+                .setData(Uri.parse("neverforget://reminder/$reminderId/$action/${minutes ?: 0}"))
+                .putExtra(ReminderReceiver.EXTRA_REMINDER_ID, reminderId)
+                .apply { if (minutes != null) putExtra(ReminderReceiver.EXTRA_SNOOZE_MINUTES, minutes) },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand">#FF0D6EFD</color>
+    <!-- Notification snooze chips; the shade follows the system theme, see values-night. -->
+    <color name="notif_chip_stroke">#FF0D6EFD</color>
+    <color name="notif_chip_text">#FF0D6EFD</color>
 </resources>
