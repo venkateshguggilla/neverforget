@@ -2,7 +2,6 @@
 <!-- Expanded / heads-up reminder notification: text, then snooze chips and Done.
      Android allows only three action buttons, so the chips are drawn here instead. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical">
@@ -30,7 +29,7 @@
         android:layout_marginTop="6dp"
         android:text="@string/snooze_for" />
 
-    <!-- On its own line: inline with "Snooze for", Done ran off narrow screens. -->
+    <!-- On its own line, chips sharing the width equally, so all four always fit. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -41,13 +40,6 @@
         <TextView android:id="@+id/snooze_5" style="@style/NotificationChip" />
         <TextView android:id="@+id/snooze_10" style="@style/NotificationChip" />
         <TextView android:id="@+id/snooze_15" style="@style/NotificationChip" />
-
-        <!-- Spacer. RemoteViews only allow certain classes, so not a plain View. -->
-        <FrameLayout
-            tools:ignore="UselessLeaf"
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/done"

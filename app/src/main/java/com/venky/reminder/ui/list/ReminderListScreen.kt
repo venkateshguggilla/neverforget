@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.venky.reminder.R
 import com.venky.reminder.data.ReminderEntity
+import com.venky.reminder.model.AlertStyle
 import com.venky.reminder.ui.bs.BsBadge
 import com.venky.reminder.ui.bs.BsListGroup
 import com.venky.reminder.ui.bs.BsSwitch
@@ -158,6 +159,14 @@ private fun RowScope.ReminderRowContent(
     onDelete: (ReminderEntity) -> Unit,
 ) {
     val status = reminder.status
+    val isAlarm = reminder.alertStyle == AlertStyle.ALARM
+    // Alarm clock vs bell, plus an "Alarm" badge, so the difference isn't carried by the icon alone.
+    Icon(
+        painterResource(if (isAlarm) R.drawable.ic_alarm else R.drawable.ic_stat_notify),
+        contentDescription = if (isAlarm) "Alarm" else "Notification",
+        tint = if (isAlarm && status != ReminderStatus.DONE) MaterialTheme.colorScheme.primary else LocalBsColors.current.muted,
+        modifier = Modifier.padding(end = 12.dp).size(24.dp),
+    )
     Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -166,6 +175,11 @@ private fun RowScope.ReminderRowContent(
                 color = if (status == ReminderStatus.DONE) LocalBsColors.current.muted else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f, fill = false),
             )
+            if (isAlarm) {
+                Spacer(Modifier.width(8.dp))
+                // The icon already says "Alarm" to screen readers.
+                BsBadge("Alarm", LocalBsColors.current.warning, modifier = Modifier.clearAndSetSemantics {})
+            }
             if (status == ReminderStatus.DONE) {
                 Spacer(Modifier.width(8.dp))
                 BsBadge("Done", LocalBsColors.current.success)

@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Chips share the row equally, so Done can't be pushed off a narrow shade (Samsung's is
+         narrower than Pixel's); a long label shortens with "…" instead. -->
     <style name="NotificationChip">
-        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:minHeight">32dp</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
         <item name="android:paddingTop">6dp</item>
         <item name="android:paddingBottom">6dp</item>
         <item name="android:layout_marginEnd">6dp</item>
@@ -14,9 +17,12 @@
         <item name="android:textColor">@color/notif_chip_text</item>
         <item name="android:textSize">13sp</item>
         <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
     </style>
 
+    <!-- "Done" is a word, not a number, so it gets a bigger share of the row. -->
     <style name="NotificationChip.Filled">
+        <item name="android:layout_weight">1.6</item>
         <item name="android:layout_marginEnd">0dp</item>
         <item name="android:background">@drawable/notif_chip_filled</item>
         <item name="android:textColor">#FFFFFFFF</item>

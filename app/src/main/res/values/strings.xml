@@ -1,8 +1,9 @@
 <resources>
     <string name="app_name">NeverForget</string>
-    <string name="snooze_for">Snooze for</string>
+    <!-- Notification chips show just the number so they stay readable on narrow screens. -->
+    <string name="snooze_for">Snooze (minutes)</string>
     <string name="done">Done</string>
-    <string name="snooze_minutes">%d min</string>
+    <string name="snooze_minutes">%d</string>
     <plurals name="snooze_minutes_description">
         <item quantity="one">Snooze %d minute</item>
         <item quantity="other">Snooze %d minutes</item>
