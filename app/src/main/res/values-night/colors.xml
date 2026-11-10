@@ -2,4 +2,5 @@
 <resources>
     <color name="notif_chip_stroke">#FF6EA8FE</color>
     <color name="notif_chip_text">#FF6EA8FE</color>
+    <color name="page_background">#FF212529</color>
 </resources>

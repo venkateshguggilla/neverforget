@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
@@ -23,9 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,6 +51,9 @@ import java.util.Locale
 private val monthFormat = DateTimeFormatter.ofPattern("LLLL yyyy")
 private val dayDescriptionFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
 
+private val CellHeight = 48.dp
+private val DayMarkSize = 40.dp
+
 /** A month grid where tapping days toggles them. Days before [today] can't be picked. */
 @Composable
 fun MultiDateCalendar(
@@ -51,7 +63,8 @@ fun MultiDateCalendar(
     modifier: Modifier = Modifier,
 ) {
     var month by rememberSaveable { mutableStateOf(YearMonth.from(today)) }
-    val locale = Locale.getDefault()
+    // From the configuration, so the calendar follows a language change without a restart.
+    val locale = LocalConfiguration.current.locales[0]
     val firstDayOfWeek = WeekFields.of(locale).firstDayOfWeek
 
     Column(modifier) {
@@ -63,14 +76,21 @@ fun MultiDateCalendar(
                 month.format(monthFormat.withLocale(locale)),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    // Announced when the arrows change the month.
+                    .semantics {
+                        heading()
+                        liveRegion = LiveRegionMode.Polite
+                    },
             )
             IconButton(onClick = { month = month.plusMonths(1) }) {
                 Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = "Next month")
             }
         }
 
-        Row(Modifier.fillMaxWidth()) {
+        // Single letters mean little to a screen reader; each day announces its full date instead.
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
             repeat(7) { i ->
                 Text(
                     firstDayOfWeek.plus(i.toLong()).getDisplayName(TextStyle.NARROW, locale),
@@ -89,10 +109,13 @@ fun MultiDateCalendar(
                 Row(Modifier.fillMaxWidth()) {
                     for (col in 0 until 7) {
                         val day = week * 7 + col - leadingBlanks + 1
-                        Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                        // A fixed row height keeps the grid compact in landscape and on tablets,
+                        // where square cells would be very tall.
+                        Box(Modifier.weight(1f).height(CellHeight), contentAlignment = Alignment.Center) {
                             if (day in 1..month.lengthOfMonth()) {
                                 val date = month.atDay(day)
                                 DayCell(
+                                    locale = locale,
                                     date = date,
                                     selected = date in selected,
                                     isToday = date == today,
@@ -110,6 +133,7 @@ fun MultiDateCalendar(
 
 @Composable
 private fun DayCell(
+    locale: Locale,
     date: LocalDate,
     selected: Boolean,
     isToday: Boolean,
@@ -117,23 +141,34 @@ private fun DayCell(
     onToggle: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val description = date.format(dayDescriptionFormat.withLocale(locale)) + if (isToday) ", today" else ""
+    // The whole cell is the touch target; the rounded square inside only shows state.
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .padding(3.dp)
-            .aspectRatio(1f)
-            .clip(MaterialTheme.shapes.small)
-            .then(if (selected) Modifier.background(colors.primary) else Modifier)
-            .then(if (isToday && !selected) Modifier.border(1.dp, colors.primary, MaterialTheme.shapes.small) else Modifier)
+            .fillMaxSize()
             .toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
-            .semantics { contentDescription = date.format(dayDescriptionFormat) }
-            .alpha(if (enabled) 1f else 0.38f),
+            .semantics {
+                contentDescription = description
+                stateDescription = if (selected) "Selected" else "Not selected"
+            },
     ) {
-        Text(
-            date.dayOfMonth.toString(),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (isToday) FontWeight.Bold else null,
-            color = if (selected) colors.onPrimary else colors.onSurface,
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(DayMarkSize)
+                .clip(MaterialTheme.shapes.small)
+                .then(if (selected) Modifier.background(colors.primary) else Modifier)
+                .then(if (isToday && !selected) Modifier.border(1.dp, colors.primary, MaterialTheme.shapes.small) else Modifier)
+                .alpha(if (enabled) 1f else 0.38f),
+        ) {
+            Text(
+                date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isToday) FontWeight.Bold else null,
+                color = if (selected) colors.onPrimary else colors.onSurface,
+                maxLines = 1,
+            )
+        }
     }
 }

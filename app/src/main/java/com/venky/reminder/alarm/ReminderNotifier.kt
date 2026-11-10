@@ -183,6 +183,11 @@ object ReminderNotifier {
             setTextViewText(R.id.text, text)
             SNOOZE_CHIP_IDS.zip(SNOOZE_OPTIONS).forEach { (viewId, minutes) ->
                 setTextViewText(viewId, context.getString(R.string.snooze_minutes, minutes))
+                // "Snooze 5 minutes" rather than a bare "5 min" for screen readers.
+                setContentDescription(
+                    viewId,
+                    context.resources.getQuantityString(R.plurals.snooze_minutes_description, minutes, minutes),
+                )
                 setOnClickPendingIntent(viewId, actionIntent(context, reminder.id, ReminderReceiver.ACTION_SNOOZE, minutes))
             }
             setOnClickPendingIntent(R.id.done, actionIntent(context, reminder.id, ReminderReceiver.ACTION_DONE))

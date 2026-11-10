@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
@@ -35,7 +36,7 @@ import com.venky.reminder.ui.bs.BsButton
 import com.venky.reminder.ui.bs.BsButtonGroup
 import com.venky.reminder.ui.bs.BsHelp
 import com.venky.reminder.ui.bs.BsLabel
-import com.venky.reminder.ui.bs.BsSwitch
+import com.venky.reminder.ui.bs.BsSwitchRow
 import com.venky.reminder.ui.bs.BsVariant
 import com.venky.reminder.ui.bs.BsWarningAlert
 
@@ -58,7 +59,7 @@ fun AlertOptions(alert: AlertSettings, onChange: (AlertSettings) -> Unit, modifi
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column {
-            BsLabel("Alert")
+            BsLabel("Alert", heading = true)
             BsButtonGroup(
                 options = styles,
                 selected = alert.style,
@@ -75,10 +76,17 @@ fun AlertOptions(alert: AlertSettings, onChange: (AlertSettings) -> Unit, modifi
         if (alert.style == AlertStyle.ALARM) FullScreenPermissionNote()
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Sound", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                "Sound",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                // Announced as part of the button below.
+                modifier = Modifier.weight(1f).clearAndSetSemantics {},
+            )
             BsButton(
                 text = soundTitle,
                 variant = BsVariant.OUTLINE_SECONDARY,
+                semanticsLabel = "Sound, $soundTitle",
                 modifier = Modifier.widthIn(max = 220.dp),
                 onClick = {
                     picker.launch(
@@ -96,10 +104,11 @@ fun AlertOptions(alert: AlertSettings, onChange: (AlertSettings) -> Unit, modifi
                 },
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Vibrate", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            BsSwitch(checked = alert.vibrate, onCheckedChange = { onChange(alert.copy(vibrate = it)) })
-        }
+        BsSwitchRow(
+            label = "Vibrate",
+            checked = alert.vibrate,
+            onCheckedChange = { onChange(alert.copy(vibrate = it)) },
+        )
     }
 }
 

@@ -3,4 +3,8 @@
     <string name="snooze_for">Snooze for</string>
     <string name="done">Done</string>
     <string name="snooze_minutes">%d min</string>
+    <plurals name="snooze_minutes_description">
+        <item quantity="one">Snooze %d minute</item>
+        <item quantity="other">Snooze %d minutes</item>
+    </plurals>
 </resources>

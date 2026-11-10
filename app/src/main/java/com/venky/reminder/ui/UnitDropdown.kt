@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.venky.reminder.model.ReminderUnit
 import com.venky.reminder.ui.bs.BsLabel
 import com.venky.reminder.ui.bs.bsFieldColors
@@ -32,7 +34,7 @@ fun UnitDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column(modifier) {
-        BsLabel(label)
+        BsLabel(label, forField = true)
         ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
             OutlinedTextField(
                 value = selected.label,
@@ -44,7 +46,8 @@ fun UnitDropdown(
                 colors = bsFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                    .semantics { contentDescription = label },
             )
             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { unit ->

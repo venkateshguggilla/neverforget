@@ -33,6 +33,13 @@ object Bs {
     val TertiaryBg = Color(0xFFF8F9FA)
     val Muted = Color(0xFF6C757D)
 
+    /**
+     * Borders of things you interact with (inputs, outline buttons, switches). Bootstrap's
+     * #dee2e6 is only 1.3:1 on white; this is 3.3:1, meeting WCAG's 3:1 for controls.
+     * Decorative lines (dividers, list groups) keep [Border].
+     */
+    val ControlBorder = Color(0xFF868E96)
+
     // Dark mode
     val DarkBody = Color(0xFFDEE2E6)
     val DarkBg = Color(0xFF212529)
@@ -42,6 +49,8 @@ object Bs {
     val DarkMuted = Color(0xFFADB5BD)
     val DarkPrimaryText = Color(0xFF6EA8FE)
     val DarkDangerText = Color(0xFFEA868F)
+    /** 4.0:1 on the dark page; Bootstrap's #495057 is 1.9:1. */
+    val DarkControlBorder = Color(0xFF7A838C)
 }
 
 /** Colors Material's scheme has no slot for: Bootstrap's semantic colors. */
@@ -53,11 +62,36 @@ data class BsColors(
     val muted: Color,
     /** Link / outline-button text: brighter blue in dark mode, as in Bootstrap. */
     val link: Color,
+    /** Borders of controls; see [Bs.ControlBorder]. */
+    val controlBorder: Color,
+    /**
+     * Top bar: brand blue in light mode. In dark mode a full-width bright blue bar glares,
+     * so it uses a raised dark surface and lets buttons carry the blue.
+     */
+    val navbar: Color,
 )
 
-val LocalBsColors = staticCompositionLocalOf {
-    BsColors(Bs.Success, Bs.Warning, Bs.Border, Bs.Muted, Bs.Primary)
-}
+private val LightBsColors = BsColors(
+    success = Bs.Success,
+    warning = Bs.Warning,
+    border = Bs.Border,
+    muted = Bs.Muted,
+    link = Bs.Primary,
+    controlBorder = Bs.ControlBorder,
+    navbar = Bs.Primary,
+)
+
+private val DarkBsColors = BsColors(
+    success = Bs.Success,
+    warning = Bs.Warning,
+    border = Bs.DarkBorder,
+    muted = Bs.DarkMuted,
+    link = Bs.DarkPrimaryText,
+    controlBorder = Bs.DarkControlBorder,
+    navbar = Bs.DarkTertiaryBg,
+)
+
+val LocalBsColors = staticCompositionLocalOf { LightBsColors }
 
 private val LightColors = lightColorScheme(
     primary = Bs.Primary,
@@ -71,7 +105,8 @@ private val LightColors = lightColorScheme(
     onSecondaryContainer = Bs.Body,
     tertiary = Bs.Success,
     onTertiary = Bs.White,
-    background = Bs.White,
+    // Two surface levels: a light grey page with white cards, inputs, menus and dialogs on it.
+    background = Bs.TertiaryBg,
     onBackground = Bs.Body,
     surface = Bs.White,
     onSurface = Bs.Body,
@@ -80,10 +115,10 @@ private val LightColors = lightColorScheme(
     surfaceTint = Color.Transparent,
     surfaceContainerLowest = Bs.White,
     surfaceContainerLow = Bs.TertiaryBg,
-    surfaceContainer = Bs.TertiaryBg,
+    surfaceContainer = Bs.White,
     surfaceContainerHigh = Bs.White,
     surfaceContainerHighest = Bs.SecondaryBg,
-    outline = Bs.Border,
+    outline = Bs.ControlBorder,
     outlineVariant = Bs.Border,
     error = Bs.Danger,
     onError = Bs.White,
@@ -106,19 +141,20 @@ private val DarkColors = darkColorScheme(
     onSecondaryContainer = Bs.DarkBody,
     tertiary = Bs.Success,
     onTertiary = Bs.White,
+    // Page, then raised cards and inputs, then menus and dialogs above those.
     background = Bs.DarkBg,
     onBackground = Bs.DarkBody,
-    surface = Bs.DarkBg,
+    surface = Bs.DarkTertiaryBg,
     onSurface = Bs.DarkBody,
     surfaceVariant = Bs.DarkTertiaryBg,
     onSurfaceVariant = Bs.DarkMuted,
     surfaceTint = Color.Transparent,
     surfaceContainerLowest = Color(0xFF1A1D20),
     surfaceContainerLow = Bs.DarkTertiaryBg,
-    surfaceContainer = Bs.DarkTertiaryBg,
+    surfaceContainer = Bs.DarkSecondaryBg,
     surfaceContainerHigh = Bs.DarkSecondaryBg,
     surfaceContainerHighest = Bs.DarkSecondaryBg,
-    outline = Bs.DarkBorder,
+    outline = Bs.DarkControlBorder,
     outlineVariant = Bs.DarkBorder,
     error = Bs.DarkDangerText,
     onError = Bs.DarkBg,
@@ -151,12 +187,7 @@ private val BsTypography = Typography().run {
 @Composable
 fun ReminderTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    val bsColors = if (dark) {
-        BsColors(Bs.Success, Bs.Warning, Bs.DarkBorder, Bs.DarkMuted, Bs.DarkPrimaryText)
-    } else {
-        BsColors(Bs.Success, Bs.Warning, Bs.Border, Bs.Muted, Bs.Primary)
-    }
-    CompositionLocalProvider(LocalBsColors provides bsColors) {
+    CompositionLocalProvider(LocalBsColors provides if (dark) DarkBsColors else LightBsColors) {
         MaterialTheme(
             colorScheme = if (dark) DarkColors else LightColors,
             shapes = BsShapes,

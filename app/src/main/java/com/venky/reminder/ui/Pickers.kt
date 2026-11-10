@@ -1,6 +1,8 @@
 package com.venky.reminder.ui
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -20,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.venky.reminder.ui.bs.BsButton
+import com.venky.reminder.ui.bs.BsLabel
 import com.venky.reminder.ui.bs.BsVariant
 import java.time.Instant
 import java.time.LocalDate
@@ -31,12 +34,25 @@ import java.time.format.FormatStyle
 private val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
-/** Button showing [date]; opens a date picker limited to today and later. */
+/**
+ * [label] above a button showing [date]; the button opens a date picker limited to today and
+ * later. Screen readers hear the label with the value, e.g. "Start date, Oct 19, 2026".
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateButton(date: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+fun DateButton(label: String, date: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
-    BsButton(date.format(dateFormat), onClick = { open = true }, modifier = modifier, variant = BsVariant.OUTLINE_SECONDARY)
+    val text = date.format(dateFormat)
+    Column(modifier) {
+        BsLabel(label, forField = true)
+        BsButton(
+            text,
+            onClick = { open = true },
+            modifier = Modifier.fillMaxWidth(),
+            variant = BsVariant.OUTLINE_SECONDARY,
+            semanticsLabel = "$label, $text",
+        )
+    }
     if (!open) return
 
     // DatePicker works in UTC-midnight millis.
@@ -68,12 +84,22 @@ fun DateButton(date: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifie
     }
 }
 
-/** Button showing [time]; opens a clock-style time picker. */
+/** [label] above a button showing [time]; the button opens a clock-style time picker. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimeButton(time: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modifier = Modifier) {
+fun TimeButton(label: String, time: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
-    BsButton(time.format(timeFormat), onClick = { open = true }, modifier = modifier, variant = BsVariant.OUTLINE_SECONDARY)
+    val text = time.format(timeFormat)
+    Column(modifier) {
+        BsLabel(label, forField = true)
+        BsButton(
+            text,
+            onClick = { open = true },
+            modifier = Modifier.fillMaxWidth(),
+            variant = BsVariant.OUTLINE_SECONDARY,
+            semanticsLabel = "$label, $text",
+        )
+    }
     if (!open) return
 
     val pickerState = rememberTimePickerState(

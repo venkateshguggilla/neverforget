@@ -4,7 +4,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,9 +36,9 @@ import com.venky.reminder.ui.bs.BsButton
 import com.venky.reminder.ui.bs.BsButtonGroup
 import com.venky.reminder.ui.bs.BsHelp
 import com.venky.reminder.ui.bs.BsLabel
-import com.venky.reminder.ui.bs.BsSectionTitle
-import com.venky.reminder.ui.bs.BsSwitch
+import com.venky.reminder.ui.bs.BsSwitchRow
 import com.venky.reminder.ui.bs.BsTextField
+import com.venky.reminder.ui.bs.readableWidth
 import com.venky.reminder.ui.theme.LocalBsColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -71,8 +73,12 @@ fun AdvancedReminderScreen(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            // Keeps the focused field and Save reachable above the keyboard (edge-to-edge
+            // windows don't resize for it by themselves).
+            .imePadding()
             .verticalScroll(rememberScrollState())
+            .readableWidth()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -124,21 +130,15 @@ private fun RepeatSection(state: AdvancedReminderState, viewModel: AdvancedRemin
     )
 
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            BsLabel("Start date")
-            DateButton(state.startDate, viewModel::onStartDateChange, Modifier.fillMaxWidth())
-        }
-        Column(Modifier.weight(1f)) {
-            BsLabel("Start time")
-            TimeButton(state.startTime, viewModel::onStartTimeChange, Modifier.fillMaxWidth())
-        }
+        DateButton("Start date", state.startDate, viewModel::onStartDateChange, Modifier.weight(1f))
+        TimeButton("Start time", state.startTime, viewModel::onStartTimeChange, Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun DatesSection(state: AdvancedReminderState, viewModel: AdvancedReminderViewModel) {
     Column {
-        BsLabel("Pick dates")
+        BsLabel("Pick dates", heading = true)
         MultiDateCalendar(
             selected = state.dates,
             onToggle = viewModel::onToggleDate,
@@ -163,8 +163,7 @@ private fun DatesSection(state: AdvancedReminderState, viewModel: AdvancedRemind
     }
 
     Column {
-        BsLabel("At")
-        TimeButton(state.timeOfDay, viewModel::onTimeOfDayChange, Modifier.fillMaxWidth())
+        TimeButton("At", state.timeOfDay, viewModel::onTimeOfDayChange, Modifier.fillMaxWidth())
         state.datesError?.let { BsHelp(it, error = true) }
     }
 }
@@ -173,30 +172,24 @@ private fun DatesSection(state: AdvancedReminderState, viewModel: AdvancedRemind
 private fun RemindBeforeSection(state: AdvancedReminderState, viewModel: AdvancedReminderViewModel) {
     val beforeUnits = state.remindBeforeUnits
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                BsSectionTitle("Remind before")
-                BsHelp(
-                    if (beforeUnits.isEmpty()) "Not available for minute cycles"
-                    else "Get an early heads-up before each reminder"
-                )
-            }
-            BsSwitch(
-                checked = state.remindBeforeOn,
-                onCheckedChange = viewModel::onRemindBeforeToggle,
-                enabled = beforeUnits.isNotEmpty(),
-            )
-        }
+        BsSwitchRow(
+            label = "Remind before",
+            help = if (beforeUnits.isEmpty()) "Not available for minute cycles"
+            else "Get an early heads-up before each reminder",
+            checked = state.remindBeforeOn,
+            onCheckedChange = viewModel::onRemindBeforeToggle,
+            enabled = beforeUnits.isNotEmpty(),
+        )
         if (state.remindBeforeOn && state.remindBeforeUnit != null) {
             AmountAndUnitRow(
-                label = "Amount",
+                label = "How long before",
                 amount = state.remindBeforeAmount,
                 onAmountChange = viewModel::onRemindBeforeAmountChange,
                 error = state.remindBeforeError,
                 unit = state.remindBeforeUnit,
                 units = beforeUnits,
                 onUnitChange = viewModel::onRemindBeforeUnitChange,
-                unitLabel = "Before",
+                unitLabel = "Unit",
             )
         }
     }

@@ -3,7 +3,9 @@ package com.venky.reminder.ui.simple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,6 +26,7 @@ import com.venky.reminder.model.ReminderUnit
 import com.venky.reminder.ui.AlertOptions
 import com.venky.reminder.ui.bs.BsButton
 import com.venky.reminder.ui.bs.BsTextField
+import com.venky.reminder.ui.bs.readableWidth
 import com.venky.reminder.ui.UnitDropdown
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -52,8 +55,11 @@ fun SimpleReminderScreen(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            // Keeps the focused field and Save reachable above the keyboard.
+            .imePadding()
             .verticalScroll(rememberScrollState())
+            .readableWidth()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {

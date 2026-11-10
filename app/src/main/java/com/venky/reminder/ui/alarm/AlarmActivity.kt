@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -35,6 +40,7 @@ import com.venky.reminder.alarm.ReminderNotifier
 import com.venky.reminder.alarm.ReminderReceiver
 import com.venky.reminder.ui.bs.BsButton
 import com.venky.reminder.ui.bs.BsVariant
+import com.venky.reminder.ui.bs.readableWidth
 import com.venky.reminder.ui.theme.ReminderTheme
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -101,10 +107,15 @@ class AlarmActivity : ComponentActivity() {
 @Composable
 private fun AlarmScreen(title: String, onSnooze: (minutes: Int) -> Unit, onDone: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxSize()) {
+        // Scrolls when large fonts or landscape don't leave room, so the buttons stay reachable.
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.safeDrawingPadding().padding(32.dp),
+            modifier = Modifier
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .readableWidth()
+                .padding(32.dp),
         ) {
             Icon(
                 painterResource(R.drawable.ic_stat_notify),
@@ -124,6 +135,7 @@ private fun AlarmScreen(title: String, onSnooze: (minutes: Int) -> Unit, onDone:
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(56.dp))
             BsButton("Done", onClick = onDone, large = true, modifier = Modifier.fillMaxWidth())
@@ -132,6 +144,8 @@ private fun AlarmScreen(title: String, onSnooze: (minutes: Int) -> Unit, onDone:
                 "Snooze for",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                // Each button says "Snooze N minutes" itself.
+                modifier = Modifier.clearAndSetSemantics {},
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -141,6 +155,9 @@ private fun AlarmScreen(title: String, onSnooze: (minutes: Int) -> Unit, onDone:
                         onClick = { onSnooze(minutes) },
                         large = true,
                         variant = BsVariant.OUTLINE_PRIMARY,
+                        semanticsLabel = "Snooze $minutes minutes",
+                        // Brand blue is only 3.4:1 on this tinted background; the navy is 10:1.
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.weight(1f),
                     )
                 }

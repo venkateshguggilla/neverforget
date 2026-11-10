@@ -3,7 +3,9 @@ package com.venky.reminder.ui.edit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,8 +22,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.venky.reminder.ui.AlertOptions
 import com.venky.reminder.ui.bs.BsButton
 import com.venky.reminder.ui.bs.BsHelp
-import com.venky.reminder.ui.bs.BsLabel
 import com.venky.reminder.ui.bs.BsTextField
+import com.venky.reminder.ui.bs.readableWidth
 import com.venky.reminder.ui.DateButton
 import com.venky.reminder.ui.TimeButton
 import java.time.format.DateTimeFormatter
@@ -48,8 +50,11 @@ fun EditOneTimeScreen(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            // Keeps the focused field and Save reachable above the keyboard.
+            .imePadding()
             .verticalScroll(rememberScrollState())
+            .readableWidth()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -65,14 +70,8 @@ fun EditOneTimeScreen(
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                BsLabel("Date")
-                DateButton(state.date, viewModel::onDateChange, Modifier.fillMaxWidth())
-            }
-            Column(Modifier.weight(1f)) {
-                BsLabel("Time")
-                TimeButton(state.time, viewModel::onTimeChange, Modifier.fillMaxWidth())
-            }
+            DateButton("Date", state.date, viewModel::onDateChange, Modifier.weight(1f))
+            TimeButton("Time", state.time, viewModel::onTimeChange, Modifier.weight(1f))
         }
         state.timeError?.let { BsHelp(it, error = true) }
 

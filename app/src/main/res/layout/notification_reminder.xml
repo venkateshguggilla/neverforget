@@ -2,6 +2,7 @@
 <!-- Expanded / heads-up reminder notification: text, then snooze chips and Done.
      Android allows only three action buttons, so the chips are drawn here instead. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical">
@@ -43,6 +44,7 @@
 
         <!-- Spacer. RemoteViews only allow certain classes, so not a plain View. -->
         <FrameLayout
+            tools:ignore="UselessLeaf"
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />

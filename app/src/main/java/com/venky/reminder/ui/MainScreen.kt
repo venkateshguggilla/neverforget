@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,14 +36,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.core.content.ContextCompat
 import com.venky.reminder.R
 import com.venky.reminder.model.ReminderType
 import com.venky.reminder.ui.advanced.AdvancedReminderScreen
 import com.venky.reminder.ui.bs.BsNavTabs
+import com.venky.reminder.ui.bs.readableWidth
 import com.venky.reminder.ui.edit.EditOneTimeScreen
 import com.venky.reminder.ui.list.ReminderListScreen
 import com.venky.reminder.ui.simple.SimpleReminderScreen
+import com.venky.reminder.ui.theme.LocalBsColors
 import kotlinx.coroutines.launch
 
 private val tabs = listOf(
@@ -103,10 +109,10 @@ fun MainScreen() {
 
     Scaffold(
         topBar = {
-            // Bootstrap's `.navbar.bg-primary` with white text.
+            // Bootstrap's `.navbar.bg-primary` with white text (a raised dark surface in dark mode).
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
+                    containerColor = LocalBsColors.current.navbar,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White,
                     actionIconContentColor = Color.White,
@@ -117,7 +123,8 @@ fun MainScreen() {
                             Route.List -> stringResource(R.string.app_name)
                             Route.Add -> "New reminder"
                             is Route.Edit -> "Edit reminder"
-                        }
+                        },
+                        modifier = Modifier.semantics { heading() },
                     )
                 },
                 navigationIcon = {
@@ -127,26 +134,39 @@ fun MainScreen() {
                         }
                     }
                 },
-                actions = {
-                    if (route == Route.List) {
-                        IconButton(onClick = { navigate(Route.Add) }) {
-                            Icon(painterResource(R.drawable.ic_add), contentDescription = "New reminder")
-                        }
-                    }
-                },
             )
+        },
+        // Adding is the main action, so it's a labeled button within thumb reach rather than
+        // a small icon in the top bar.
+        floatingActionButton = {
+            if (route == Route.List) {
+                ExtendedFloatingActionButton(
+                    text = { Text("New reminder") },
+                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                    onClick = { navigate(Route.Add) },
+                    shape = MaterialTheme.shapes.large,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White,
+                    // The animated label isn't exposed to accessibility services on its own.
+                    modifier = Modifier.semantics { contentDescription = "New reminder" },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (route) {
                 Route.List -> ReminderListScreen(
-                    onAdd = { navigate(Route.Add) },
                     onEdit = { navigate(Route.Edit(it.id, it.type)) },
                     onUndoable = showUndo,
                 )
                 Route.Add -> {
-                    BsNavTabs(tabs = tabs, selected = selectedTab, onSelect = { selectedTab = it })
+                    BsNavTabs(
+                        tabs = tabs,
+                        selected = selectedTab,
+                        onSelect = { selectedTab = it },
+                        modifier = Modifier.readableWidth(),
+                    )
                     // Back to the list once saved, where the new reminder shows up.
                     when (selectedTab) {
                         0 -> SimpleReminderScreen(onMessage = showMessage, onSaved = { navigate(Route.List) })

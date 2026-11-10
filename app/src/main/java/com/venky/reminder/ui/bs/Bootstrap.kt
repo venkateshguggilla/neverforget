@@ -20,7 +20,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -41,12 +46,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.venky.reminder.ui.theme.LocalBsColors
@@ -61,7 +75,22 @@ enum class BsVariant { PRIMARY, OUTLINE_PRIMARY, OUTLINE_SECONDARY, DANGER }
 
 private val ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
 
-/** `.btn` in the given variant. 44dp tall for touch, otherwise Bootstrap proportions. */
+/** Minimum touch target, per Android accessibility guidance. */
+val MinTouchTarget = 48.dp
+
+/** Content stays readable on tablets and in landscape instead of stretching edge to edge. */
+val MaxContentWidth = 640.dp
+
+/** Full width up to [MaxContentWidth], centered beyond that. */
+fun Modifier.readableWidth(): Modifier =
+    fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = MaxContentWidth)
+
+/**
+ * `.btn` in the given variant: Bootstrap proportions, at least 48dp tall. Text may wrap to a
+ * second line rather than be cut off at large font sizes. [semanticsLabel] replaces what
+ * screen readers announce (e.g. "Start date, Oct 19" for a button that only shows the date);
+ * [contentColor] overrides outline text and border color, for use on tinted backgrounds.
+ */
 @Composable
 fun BsButton(
     text: String,
@@ -70,10 +99,17 @@ fun BsButton(
     variant: BsVariant = BsVariant.PRIMARY,
     enabled: Boolean = true,
     large: Boolean = false,
+    semanticsLabel: String? = null,
+    contentColor: Color? = null,
 ) {
     val shape = MaterialTheme.shapes.small
-    val height = Modifier.heightIn(min = if (large) 56.dp else 44.dp)
+    val height = Modifier
+        .heightIn(min = if (large) 56.dp else MinTouchTarget)
+        .then(if (semanticsLabel != null) Modifier.semantics { contentDescription = semanticsLabel } else Modifier)
     val style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge
+    val label: @Composable () -> Unit = {
+        Text(text, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
     val bs = LocalBsColors.current
     when (variant) {
         BsVariant.PRIMARY, BsVariant.DANGER -> {
@@ -90,20 +126,25 @@ fun BsButton(
                     disabledContentColor = Color.White,
                 ),
                 modifier = modifier.then(height),
-            ) { Text(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ) { label() }
         }
         BsVariant.OUTLINE_PRIMARY, BsVariant.OUTLINE_SECONDARY -> {
-            val color = if (variant == BsVariant.OUTLINE_PRIMARY) bs.link else MaterialTheme.colorScheme.onSurface
-            val border = if (variant == BsVariant.OUTLINE_PRIMARY) MaterialTheme.colorScheme.primary else bs.border
+            val color = contentColor
+                ?: if (variant == BsVariant.OUTLINE_PRIMARY) bs.link else MaterialTheme.colorScheme.onSurface
+            val border = contentColor
+                ?: if (variant == BsVariant.OUTLINE_PRIMARY) MaterialTheme.colorScheme.primary else bs.controlBorder
             OutlinedButton(
                 onClick = onClick,
                 enabled = enabled,
                 shape = shape,
                 contentPadding = ButtonPadding,
                 border = BorderStroke(1.dp, border),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (contentColor == null) MaterialTheme.colorScheme.surface else Color.Transparent,
+                    contentColor = color,
+                ),
                 modifier = modifier.then(height),
-            ) { Text(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ) { label() }
         }
     }
 }
@@ -122,9 +163,12 @@ fun <T> BsButtonGroup(
     Row(
         modifier
             .height(IntrinsicSize.Min)
-            .heightIn(min = 44.dp)
+            .heightIn(min = MinTouchTarget)
             .clip(shape)
-            .border(1.dp, primary, shape),
+            .border(1.dp, primary, shape)
+            .background(MaterialTheme.colorScheme.surface)
+            // Lets screen readers say "1 of 2" for each option.
+            .selectableGroup(),
     ) {
         options.forEachIndexed { index, (value, label) ->
             if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(primary))
@@ -142,33 +186,48 @@ fun <T> BsButtonGroup(
                     label,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (isSelected) Color.White else link,
-                    maxLines = 1,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
     }
 }
 
-/** `.form-label` above the field. */
+/**
+ * `.form-label` above a field. When the field announces the label itself ([forField]),
+ * the visible text is hidden from screen readers so it isn't read twice. A label that
+ * starts a group of controls is marked as a [heading] so TalkBack users can jump to it.
+ */
 @Composable
-fun BsLabel(text: String, modifier: Modifier = Modifier) {
+fun BsLabel(text: String, modifier: Modifier = Modifier, forField: Boolean = false, heading: Boolean = false) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Medium,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.padding(bottom = 6.dp),
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = modifier
+            .padding(bottom = 6.dp)
+            .then(
+                when {
+                    forField -> Modifier.clearAndSetSemantics {}
+                    heading -> Modifier.semantics { heading() }
+                    else -> Modifier
+                }
+            ),
     )
 }
 
 /** `.form-text` / `.invalid-feedback` under a field. */
 @Composable
-fun BsHelp(text: String, error: Boolean = false, modifier: Modifier = Modifier) {
+fun BsHelp(text: String, modifier: Modifier = Modifier, error: Boolean = false) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
         color = if (error) MaterialTheme.colorScheme.error else LocalBsColors.current.muted,
-        modifier = modifier.padding(top = 4.dp),
+        // Errors appear after a failed save; announce them without moving focus.
+        modifier = modifier
+            .padding(top = 4.dp)
+            .then(if (error) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
     )
 }
 
@@ -177,7 +236,7 @@ fun bsFieldColors(): TextFieldColors {
     val bs = LocalBsColors.current
     return OutlinedTextFieldDefaults.colors(
         focusedBorderColor = MaterialTheme.colorScheme.primary,
-        unfocusedBorderColor = bs.border,
+        unfocusedBorderColor = bs.controlBorder,
         errorBorderColor = MaterialTheme.colorScheme.error,
         focusedContainerColor = MaterialTheme.colorScheme.surface,
         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -197,7 +256,7 @@ fun BsTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     Column(modifier) {
-        BsLabel(label)
+        BsLabel(label, forField = true)
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
@@ -207,7 +266,13 @@ fun BsTextField(
             keyboardOptions = keyboardOptions,
             shape = MaterialTheme.shapes.small,
             colors = bsFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                // The visible label sits outside the field, so attach it (and any error) here.
+                .semantics {
+                    contentDescription = label
+                    if (error != null) error(error)
+                },
         )
         error?.let { BsHelp(it, error = true) }
     }
@@ -222,13 +287,15 @@ fun BsNavTabs(
     modifier: Modifier = Modifier,
 ) {
     val border = LocalBsColors.current.border
-    val surface = MaterialTheme.colorScheme.surface
+    // The active tab opens into the page, so it takes the page color.
+    val surface = MaterialTheme.colorScheme.background
     val link = LocalBsColors.current.link
     val tabShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
     Row(
         modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+            .selectableGroup()
             .drawBehind {
                 val y = size.height - 0.5.dp.toPx()
                 drawLine(border, Offset(-16.dp.toPx(), y), Offset(size.width + 16.dp.toPx(), y), 1.dp.toPx())
@@ -241,7 +308,7 @@ fun BsNavTabs(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = MinTouchTarget)
                     .then(
                         if (active) {
                             Modifier
@@ -264,7 +331,7 @@ fun BsNavTabs(
                 val color = if (active) MaterialTheme.colorScheme.onSurface else link
                 Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.labelLarge, color = color)
+                Text(title, style = MaterialTheme.typography.labelLarge, color = color, textAlign = TextAlign.Center)
             }
         }
     }
@@ -288,17 +355,27 @@ fun BsListGroup(modifier: Modifier = Modifier, content: @Composable BsListGroupS
 class BsListGroupScope internal constructor() {
     private var first = true
 
-    /** One `.list-group-item`. */
+    /**
+     * One `.list-group-item`. [onClickLabel] completes TalkBack's "Double-tap to ...";
+     * [actions] are offered in TalkBack's actions menu so users needn't find small buttons.
+     */
     @Composable
-    fun Item(onClick: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
+    fun Item(
+        onClick: (() -> Unit)? = null,
+        onClickLabel: String? = null,
+        actions: List<CustomAccessibilityAction> = emptyList(),
+        content: @Composable RowScope.() -> Unit,
+    ) {
         if (!first) HorizontalDivider(color = LocalBsColors.current.border)
         first = false
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .heightIn(min = 64.dp)
+                .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+                .then(if (actions.isNotEmpty()) Modifier.semantics { customActions = actions } else Modifier)
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             content = content,
         )
     }
@@ -318,9 +395,9 @@ fun BsBadge(text: String, color: Color, modifier: Modifier = Modifier, pill: Boo
     )
 }
 
-/** `.form-switch`: Bootstrap-colored and a little smaller than Material's. */
+/** `.form-switch` colors on Material's switch, which keeps its 48dp touch target. */
 @Composable
-fun BsSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun BsSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val bs = LocalBsColors.current
     Switch(
         checked = checked,
@@ -332,10 +409,44 @@ fun BsSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
             checkedBorderColor = MaterialTheme.colorScheme.primary,
             uncheckedTrackColor = MaterialTheme.colorScheme.surface,
             uncheckedThumbColor = bs.muted,
-            uncheckedBorderColor = bs.border,
+            uncheckedBorderColor = bs.controlBorder,
         ),
-        modifier = modifier.scale(0.85f),
+        modifier = modifier,
     )
+}
+
+/**
+ * A labelled switch where the whole row toggles it: a bigger touch target than the switch
+ * alone, and screen readers hear one control ("Vibrate, on, switch") instead of two pieces.
+ */
+@Composable
+fun BsSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    help: String? = null,
+    enabled: Boolean = true,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouchTarget)
+            .clip(MaterialTheme.shapes.small)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            help?.let { BsHelp(it) }
+        }
+        // The row handles input; the switch only shows state.
+        BsSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
 }
 
 /** `.alert.alert-warning`, with an optional `.alert-link` style action. */
@@ -363,8 +474,10 @@ fun BsWarningAlert(text: String, modifier: Modifier = Modifier, action: String? 
                 color = fg,
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.extraSmall)
-                    .clickable(onClick = onAction)
-                    .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .heightIn(min = MinTouchTarget)
+                    .wrapContentHeight()
+                    .padding(horizontal = 12.dp),
             )
         }
     }
@@ -373,5 +486,11 @@ fun BsWarningAlert(text: String, modifier: Modifier = Modifier, action: String? 
 /** A label for a row that isn't a text field (e.g. next to a switch), matching [BsLabel]. */
 @Composable
 fun BsSectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = modifier)
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = modifier,
+    )
 }
