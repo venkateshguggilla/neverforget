@@ -120,6 +120,48 @@ class VoiceParserTest {
         assertEquals("Blink", result.title)
     }
 
+    // --- alarm or notification ---
+
+    private fun alertOf(text: String) = VoiceParser.parse(text, now).alert
+
+    @Test
+    fun alarmPhrasesPickAlarmStyleAndStayOutOfTheTitle() {
+        assertEquals("Alarm" to at(11, 6), once("set an alarm for 6 am"))
+        assertEquals(AlertStyle.ALARM, alertOf("set an alarm for 6 am"))
+
+        // "for 6" counts as a time for alarms; without am/pm it's the next 6 o'clock (6 pm today).
+        assertEquals("Alarm" to at(10, 18), once("set alarm for 6"))
+        assertEquals("Wake up" to at(11, 6, 30), once("wake me up at 6:30 tomorrow"))
+        assertEquals(AlertStyle.ALARM, alertOf("wake me up at 6:30 tomorrow"))
+
+        assertEquals("Take pills" to at(10, 21), once("remind me with an alarm to take pills at 9 pm"))
+        assertEquals(AlertStyle.ALARM, alertOf("remind me with an alarm to take pills at 9 pm"))
+
+        assertEquals("Call mom" to later(10, 15, 42), once("set an alarm to call mom in 15 minutes"))
+        assertEquals(AlertStyle.ALARM, alertOf("set an alarm to call mom in 15 minutes"))
+
+        val (title, r) = repeat("alarm every day at 7 for gym")
+        assertEquals("Gym" to Schedule.Repeat(1, ReminderUnit.DAYS, at(10, 7)), title to r)
+        assertEquals(AlertStyle.ALARM, alertOf("alarm every day at 7 for gym"))
+    }
+
+    @Test
+    fun notificationPhrasesAndTheDefault() {
+        assertEquals("Drink water" to later(10, 15, 37), once("notify me to drink water in 10 minutes"))
+        assertEquals(AlertStyle.NOTIFICATION, alertOf("notify me to drink water in 10 minutes"))
+        assertEquals(AlertStyle.NOTIFICATION, alertOf("remind me with a notification to stretch in 1 hour"))
+        // Nothing said about it: the card's default applies.
+        assertEquals(null, alertOf("remind me to call mom in 15 min"))
+    }
+
+    @Test
+    fun alarmInsideTheTitleIsNotAnAlarmRequest() {
+        assertEquals("Check the fire alarm battery" to at(11, 9), once("check the fire alarm battery tomorrow"))
+        assertEquals(null, alertOf("check the fire alarm battery tomorrow"))
+        // Without an alarm request "for 2" isn't a time.
+        assertEquals("Buy milk for 2 kids" to later(10, 15, 37), once("buy milk for 2 kids in 10 minutes"))
+    }
+
     // --- titles and failures ---
 
     @Test

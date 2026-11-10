@@ -20,9 +20,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.venky.reminder.model.AlertStyle
 import com.venky.reminder.model.ReminderUnit
 import com.venky.reminder.model.VoiceParser
 import com.venky.reminder.ui.bs.BsButton
+import com.venky.reminder.ui.bs.BsButtonGroup
+import com.venky.reminder.ui.bs.BsHelp
 import com.venky.reminder.ui.bs.BsLabel
 import com.venky.reminder.ui.bs.BsTextField
 import com.venky.reminder.ui.bs.BsVariant
@@ -43,6 +46,7 @@ import java.util.Locale
 fun VoiceReviewDialog(
     review: VoiceReview,
     onTitleChange: (String) -> Unit,
+    onAlertChange: (AlertStyle) -> Unit,
     onSave: () -> Unit,
     onTryAgain: () -> Unit,
     onSetTimeManually: () -> Unit,
@@ -96,6 +100,23 @@ fun VoiceReviewDialog(
                     }
                 } else {
                     BsWarningAlert(review.problem ?: "I didn't catch when.")
+                }
+                if (understood) {
+                    Column {
+                        BsLabel("Alert", heading = true)
+                        BsButtonGroup(
+                            options = listOf(AlertStyle.NOTIFICATION to "Notification", AlertStyle.ALARM to "Alarm"),
+                            selected = review.alert,
+                            onSelect = onAlertChange,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        BsHelp(
+                            when (review.alert) {
+                                AlertStyle.NOTIFICATION -> "Plays the sound once, like a message."
+                                AlertStyle.ALARM -> "Rings full-screen until you tap Snooze or Done."
+                            }
+                        )
+                    }
                 }
             }
         },

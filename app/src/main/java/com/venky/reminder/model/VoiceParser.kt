@@ -28,10 +28,21 @@ object VoiceParser {
     sealed interface Result {
         val title: String
 
-        data class Understood(override val title: String, val schedule: Schedule) : Result
+        /** [AlertStyle.ALARM] for "set an alarm", "wake me up"; NOTIFICATION for "notify me"; else null. */
+        val alert: AlertStyle?
+
+        data class Understood(
+            override val title: String,
+            val schedule: Schedule,
+            override val alert: AlertStyle? = null,
+        ) : Result
 
         /** Heard a title but not a usable time; [reason] says why, for the user. */
-        data class NotUnderstood(override val title: String, val reason: String) : Result
+        data class NotUnderstood(
+            override val title: String,
+            val reason: String,
+            override val alert: AlertStyle? = null,
+        ) : Result
     }
 
     fun parse(text: String, now: ZonedDateTime): Result = Parse(normalize(text), now).run()
@@ -53,6 +64,22 @@ object VoiceParser {
     }
 
     private val DEFAULT_TIME: LocalTime = LocalTime.of(9, 0)
+    private const val DEFAULT_TITLE = "Reminder"
+
+    /**
+     * "set an alarm", "with an alarm", or "alarm" opening the sentence. A bare "alarm" elsewhere
+     * is left alone, so "check the fire alarm battery" stays a normal reminder.
+     */
+    private val ALARM_WORDS = Regex(
+        """\b(?:set|create|add|make|give) (?:me )?(?:an |a )?(?:new )?alarm(?: clock)?\b""" +
+            """|\b(?:with|as|using|by) (?:an |a )?alarm\b|^ ?(?:an )?alarm\b"""
+    )
+
+    /** "notify me", "send me a notification", "with a notification", or "notification" opening the sentence. */
+    private val NOTIFICATION_WORDS = Regex(
+        """\bnotify me\b|\b(?:send|give) me (?:an |a )?notification\b""" +
+            """|\b(?:with|as|using|by) (?:an |a )?notification\b|^ ?(?:a )?notification\b"""
+    )
 
     /** A unit word as said, mapped to a reminder unit and how many of it (a week is 7 days). */
     private fun unitOf(word: String): Pair<ReminderUnit, Int> = when {
@@ -73,25 +100,30 @@ object VoiceParser {
         }
 
         fun run(): Result {
+            val alert = takeAlert()
             val repeat = takeRepeat()
             val relative = if (repeat == null) takeRelative() else null
             val day = takeDay()
             val part = take(Regex("""\b(?:in the |this |at )?(morning|afternoon|evening|night)\b"""))
                 ?.let { PartOfDay.valueOf(it.groupValues[1].uppercase()) }
-            val time = takeTime()
-            val title = cleanTitle(s)
+            // "alarm for 6" is a time; "milk for 2 kids" isn't, so "for" only counts for alarms.
+            val time = takeTime(allowFor = alert?.style == AlertStyle.ALARM)
+            val title = cleanTitle(s).let { if (it == DEFAULT_TITLE && alert?.defaultTitle != null) alert.defaultTitle else it }
+            fun understood(schedule: Schedule) = Result.Understood(title, schedule, alert?.style)
+            fun notUnderstood(reason: String) = Result.NotUnderstood(title, reason, alert?.style)
 
-            relative?.let { return Result.Understood(title, Schedule.Once(it)) }
+            relative?.let { return understood(Schedule.Once(it)) }
 
             val pmHint = when {
                 day?.tonight == true -> true
                 part != null -> part.pm
+                alert?.morning == true -> false // "wake me up at 6:30" is the morning
                 else -> null
             }
 
             if (repeat != null) {
                 if (repeat.unit == ReminderUnit.MINUTES && repeat.every < Recurrence.MIN_REPEAT_MINUTES) {
-                    return Result.NotUnderstood(title, "Repeats need to be at least ${Recurrence.MIN_REPEAT_MINUTES} minutes apart.")
+                    return notUnderstood("Repeats need to be at least ${Recurrence.MIN_REPEAT_MINUTES} minutes apart.")
                 }
                 val startDate = repeat.weekday?.let { now.toLocalDate().with(TemporalAdjusters.nextOrSame(it)) }
                     ?: day?.date
@@ -106,18 +138,18 @@ object VoiceParser {
                         ?: DEFAULT_TIME
                     at(startDate, clock)
                 }
-                return Result.Understood(title, Schedule.Repeat(repeat.every, repeat.unit, start))
+                return understood(Schedule.Repeat(repeat.every, repeat.unit, start))
             }
 
             if (day == null && time == null && part == null) {
-                return Result.NotUnderstood(title, "I didn't catch when. Try saying \"in 15 minutes\" or \"tomorrow at 9\".")
+                return notUnderstood("I didn't catch when. Try saying \"in 15 minutes\" or \"tomorrow at 9\".")
             }
 
             if (day != null) {
                 val clock = time?.resolve(pmHint) ?: part?.let { LocalTime.of(it.hour, 0) } ?: DEFAULT_TIME
                 val whenAt = at(day.date, clock)
-                if (!whenAt.isAfter(now)) return Result.NotUnderstood(title, "That time has already passed.")
-                return Result.Understood(title, Schedule.Once(whenAt))
+                if (!whenAt.isAfter(now)) return notUnderstood("That time has already passed.")
+                return understood(Schedule.Once(whenAt))
             }
 
             // A time (or part of the day) with no day: the next time it comes round.
@@ -126,12 +158,25 @@ object VoiceParser {
                 .flatMap { date -> candidates.map { at(date, it) } }
                 .filter { it.isAfter(now) }
                 .minOrNull()!!
-            return Result.Understood(title, Schedule.Once(whenAt))
+            return understood(Schedule.Once(whenAt))
         }
 
         fun at(date: LocalDate, time: LocalTime): ZonedDateTime = ZonedDateTime.of(date, time, now.zone)
 
         // --- pieces ---
+
+        /** How the reminder should alert, and a title to use when nothing else is left. */
+        class Alert(val style: AlertStyle, val defaultTitle: String? = null, val morning: Boolean = false)
+
+        fun takeAlert(): Alert? {
+            take(Regex("""\bwake me(?: up)?\b"""))?.let {
+                take(ALARM_WORDS)
+                return Alert(AlertStyle.ALARM, defaultTitle = "Wake up", morning = true)
+            }
+            if (take(ALARM_WORDS) != null) return Alert(AlertStyle.ALARM, defaultTitle = "Alarm")
+            if (take(NOTIFICATION_WORDS) != null) return Alert(AlertStyle.NOTIFICATION)
+            return null
+        }
 
         class Repeat(val every: Int, val unit: ReminderUnit, val weekday: DayOfWeek? = null, val part: PartOfDay? = null)
 
@@ -238,8 +283,9 @@ object VoiceParser {
             }
         }
 
-        fun takeTime(): Clock? {
-            val match = take(Regex("""\b(?:at|by|around) (\d{1,2})(?::(\d{2}))? ?(am|pm)?\b"""))
+        fun takeTime(allowFor: Boolean = false): Clock? {
+            val lead = if (allowFor) "at|by|around|for" else "at|by|around"
+            val match = take(Regex("""\b(?:$lead) (\d{1,2})(?::(\d{2}))? ?(am|pm)?\b"""))
                 ?: take(Regex("""\b(\d{1,2})(?::(\d{2}))? ?(am|pm)\b"""))
                 ?: take(Regex("""\b(\d{1,2}):(\d{2})()\b"""))
                 ?: return null
@@ -310,6 +356,6 @@ object VoiceParser {
         while (words.isNotEmpty() && words.first() in CONNECTIVES) words.removeAt(0)
         while (words.isNotEmpty() && words.last() in CONNECTIVES) words.removeAt(words.lastIndex)
         val title = words.joinToString(" ")
-        return if (title.isBlank()) "Reminder" else title.replaceFirstChar { it.uppercase() }
+        return if (title.isBlank()) DEFAULT_TITLE else title.replaceFirstChar { it.uppercase() }
     }
 }

@@ -8,10 +8,13 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.venky.reminder.ReminderApp
 import com.venky.reminder.alarm.ReminderEngine
 import com.venky.reminder.data.ReminderEntity
+import com.venky.reminder.model.AlertSettings
+import com.venky.reminder.model.AlertStyle
 import com.venky.reminder.model.Limits
 import com.venky.reminder.model.Recurrence
 import com.venky.reminder.model.ReminderType
 import com.venky.reminder.model.VoiceParser
+import com.venky.reminder.model.withAlert
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +33,8 @@ data class VoiceReview(
     /** Null when no usable time was understood; [problem] then says why. */
     val schedule: VoiceParser.Schedule?,
     val problem: String?,
+    /** Preset from what was said ("set an alarm"), changeable on the card. */
+    val alert: AlertStyle = AlertStyle.NOTIFICATION,
     val saving: Boolean = false,
 ) {
     val canSave get() = schedule != null && title.isNotBlank() && !saving
@@ -44,11 +49,16 @@ class VoiceViewModel(private val engine: ReminderEngine) : ViewModel() {
     val saved: Flow<ZonedDateTime> = _saved.receiveAsFlow()
 
     fun onHeard(text: String, now: ZonedDateTime = ZonedDateTime.now()) {
-        _review.value = when (val result = VoiceParser.parse(text, now)) {
-            is VoiceParser.Result.Understood -> VoiceReview(text, result.title, result.schedule, problem = null)
-            is VoiceParser.Result.NotUnderstood -> VoiceReview(text, result.title, schedule = null, problem = result.reason)
+        val result = VoiceParser.parse(text, now)
+        val alert = result.alert ?: AlertStyle.NOTIFICATION
+        _review.value = when (result) {
+            is VoiceParser.Result.Understood -> VoiceReview(text, result.title, result.schedule, problem = null, alert = alert)
+            is VoiceParser.Result.NotUnderstood ->
+                VoiceReview(text, result.title, schedule = null, problem = result.reason, alert = alert)
         }
     }
+
+    fun onAlertChange(value: AlertStyle) = _review.update { it?.copy(alert = value) }
 
     fun onTitleChange(value: String) = _review.update { it?.copy(title = value.take(Limits.MAX_TITLE_LENGTH)) }
 
@@ -84,7 +94,7 @@ class VoiceViewModel(private val engine: ReminderEngine) : ViewModel() {
         }
         _review.value = review.copy(saving = true)
         viewModelScope.launch {
-            val saved = engine.save(reminder)
+            val saved = engine.save(reminder.withAlert(AlertSettings(style = review.alert)))
             _review.value = null
             _saved.send(ZonedDateTime.ofInstant(Instant.ofEpochMilli(saved.triggerAt!!), now.zone))
         }

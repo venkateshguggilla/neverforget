@@ -161,6 +161,7 @@ fun MainScreen(voiceRequests: Flow<VoiceRequest> = emptyFlow()) {
         VoiceReviewDialog(
             review = current,
             onTitleChange = voice::onTitleChange,
+            onAlertChange = voice::onAlertChange,
             onSave = { voice.save() },
             onTryAgain = {
                 voice.dismiss()
