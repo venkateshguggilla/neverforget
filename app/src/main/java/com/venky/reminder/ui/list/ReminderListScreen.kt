@@ -40,8 +40,8 @@ import com.venky.reminder.ui.bs.BsSwitch
 import com.venky.reminder.ui.bs.readableWidth
 import com.venky.reminder.ui.theme.LocalBsColors
 
-/** Space under the last row so the floating "New reminder" button never covers it. */
-private val FabClearance = 96.dp
+/** Space under the last row so the floating voice and "New reminder" buttons never cover it. */
+private val FabClearance = 168.dp
 
 @Composable
 fun ReminderListScreen(

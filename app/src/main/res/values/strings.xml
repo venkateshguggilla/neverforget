@@ -7,4 +7,6 @@
         <item quantity="one">Snooze %d minute</item>
         <item quantity="other">Snooze %d minutes</item>
     </plurals>
+    <string name="shortcut_voice_short">Voice reminder</string>
+    <string name="shortcut_voice_long">Add a reminder by voice</string>
 </resources>

@@ -52,12 +52,18 @@ fun AdvancedReminderScreen(
     onMessage: (String) -> Unit,
     editId: Long? = null,
     onSaved: () -> Unit = {},
+    /** Fills an empty title of a new reminder, e.g. from voice input that didn't catch a time. */
+    initialTitle: String? = null,
     viewModel: AdvancedReminderViewModel = viewModel(
         key = editId?.let { "edit-$it" },
         factory = AdvancedReminderViewModel.factory(editId),
     ),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(initialTitle) {
+        val current = viewModel.state.value
+        if (!initialTitle.isNullOrBlank() && !current.editing && current.title.isBlank()) viewModel.onTitleChange(initialTitle)
+    }
     val context = LocalContext.current
 
     LaunchedEffect(viewModel) {

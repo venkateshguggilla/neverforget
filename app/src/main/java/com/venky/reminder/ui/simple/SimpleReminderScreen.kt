@@ -37,9 +37,14 @@ private val triggerFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.ME
 fun SimpleReminderScreen(
     onMessage: (String) -> Unit,
     onSaved: () -> Unit = {},
+    /** Fills an empty title, e.g. from voice input that didn't catch a time. */
+    initialTitle: String? = null,
     viewModel: SimpleReminderViewModel = viewModel(factory = SimpleReminderViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(initialTitle) {
+        if (!initialTitle.isNullOrBlank() && viewModel.state.value.title.isBlank()) viewModel.onTitleChange(initialTitle)
+    }
     val context = LocalContext.current
 
     LaunchedEffect(viewModel) {

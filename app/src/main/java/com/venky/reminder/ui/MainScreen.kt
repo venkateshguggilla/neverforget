@@ -1,16 +1,22 @@
 package com.venky.reminder.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -39,7 +46,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.venky.reminder.R
 import com.venky.reminder.model.ReminderType
 import com.venky.reminder.ui.advanced.AdvancedReminderScreen
@@ -49,35 +59,51 @@ import com.venky.reminder.ui.edit.EditOneTimeScreen
 import com.venky.reminder.ui.list.ReminderListScreen
 import com.venky.reminder.ui.simple.SimpleReminderScreen
 import com.venky.reminder.ui.theme.LocalBsColors
+import com.venky.reminder.ui.voice.VoiceReviewDialog
+import com.venky.reminder.ui.voice.VoiceViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 private val tabs = listOf(
     "Simple" to R.drawable.ic_tab_simple,
     "Advanced" to R.drawable.ic_tab_advanced,
 )
 
+/** Asks the main screen to start voice input, or (debug builds) hands it recognized text. */
+sealed interface VoiceRequest {
+    data object Listen : VoiceRequest
+    data class Heard(val text: String) : VoiceRequest
+}
+
 /** Screens, kept as a string so they survive rotation and process death. The list is home. */
 private sealed interface Route {
     data object List : Route
-    /** New reminder: the Simple and Advanced tabs. */
-    data object Add : Route
+    /** New reminder: the Simple and Advanced tabs, optionally with a title already filled in. */
+    data class Add(val title: String? = null) : Route
     data class Edit(val id: Long, val type: ReminderType) : Route
 
     fun encode(): String = when (this) {
         List -> "list"
-        Add -> "add"
+        is Add -> if (title == null) "add" else "add:" + URLEncoder.encode(title, "UTF-8")
         is Edit -> "edit:$id:${type.name}"
     }
 
     /** Where back goes from here; null at the top. */
     fun parent(): Route? = when (this) {
         List -> null
-        Add, is Edit -> List
+        is Add, is Edit -> List
     }
 
     companion object {
         fun decode(value: String): Route = when {
-            value == "add" -> Add
+            value == "add" -> Add()
+            value.startsWith("add:") -> Add(URLDecoder.decode(value.removePrefix("add:"), "UTF-8"))
             value.startsWith("edit:") -> value.split(":").let { Edit(it[1].toLong(), ReminderType.valueOf(it[2])) }
             else -> List
         }
@@ -86,7 +112,7 @@ private sealed interface Route {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen() {
+fun MainScreen(voiceRequests: Flow<VoiceRequest> = emptyFlow()) {
     var routeKey by rememberSaveable { mutableStateOf(Route.List.encode()) }
     val route = Route.decode(routeKey)
     val navigate: (Route) -> Unit = { routeKey = it.encode() }
@@ -105,6 +131,48 @@ fun MainScreen() {
         }
     }
     RequestNotificationPermission()
+
+    // Voice: Android's own speech recognition listens; VoiceParser (on the device) understands.
+    val voice: VoiceViewModel = viewModel(factory = VoiceViewModel.Factory)
+    val review by voice.review.collectAsStateWithLifecycle()
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (result.resultCode == Activity.RESULT_OK && !text.isNullOrBlank()) voice.onHeard(text)
+    }
+    val listen: () -> Unit = {
+        try {
+            speech.launch(speechIntent())
+        } catch (_: ActivityNotFoundException) {
+            showMessage("Voice input isn't available on this phone")
+        }
+    }
+    LaunchedEffect(voiceRequests) {
+        voiceRequests.collect { request ->
+            when (request) {
+                VoiceRequest.Listen -> listen()
+                is VoiceRequest.Heard -> voice.onHeard(request.text)
+            }
+        }
+    }
+    LaunchedEffect(voice) {
+        voice.saved.collect { at -> showMessage("Reminder set for ${at.format(savedFormat)}") }
+    }
+    review?.let { current ->
+        VoiceReviewDialog(
+            review = current,
+            onTitleChange = voice::onTitleChange,
+            onSave = { voice.save() },
+            onTryAgain = {
+                voice.dismiss()
+                listen()
+            },
+            onSetTimeManually = {
+                voice.dismiss()
+                navigate(Route.Add(current.title))
+            },
+            onDismiss = voice::dismiss,
+        )
+    }
     route.parent()?.let { parent -> BackHandler { navigate(parent) } }
 
     Scaffold(
@@ -121,7 +189,7 @@ fun MainScreen() {
                     Text(
                         when (route) {
                             Route.List -> stringResource(R.string.app_name)
-                            Route.Add -> "New reminder"
+                            is Route.Add -> "New reminder"
                             is Route.Edit -> "Edit reminder"
                         },
                         modifier = Modifier.semantics { heading() },
@@ -139,11 +207,22 @@ fun MainScreen() {
         // Adding is the main action, so it's a labeled button within thumb reach rather than
         // a small icon in the top bar.
         floatingActionButton = {
-            if (route == Route.List) {
+            if (route == Route.List) Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                FloatingActionButton(
+                    onClick = listen,
+                    shape = MaterialTheme.shapes.large,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = LocalBsColors.current.link,
+                ) {
+                    Icon(painterResource(R.drawable.ic_mic), contentDescription = "Voice reminder")
+                }
                 ExtendedFloatingActionButton(
                     text = { Text("New reminder") },
                     icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-                    onClick = { navigate(Route.Add) },
+                    onClick = { navigate(Route.Add()) },
                     shape = MaterialTheme.shapes.large,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White,
@@ -160,7 +239,7 @@ fun MainScreen() {
                     onEdit = { navigate(Route.Edit(it.id, it.type)) },
                     onUndoable = showUndo,
                 )
-                Route.Add -> {
+                is Route.Add -> {
                     BsNavTabs(
                         tabs = tabs,
                         selected = selectedTab,
@@ -169,8 +248,16 @@ fun MainScreen() {
                     )
                     // Back to the list once saved, where the new reminder shows up.
                     when (selectedTab) {
-                        0 -> SimpleReminderScreen(onMessage = showMessage, onSaved = { navigate(Route.List) })
-                        else -> AdvancedReminderScreen(onMessage = showMessage, onSaved = { navigate(Route.List) })
+                        0 -> SimpleReminderScreen(
+                            onMessage = showMessage,
+                            onSaved = { navigate(Route.List) },
+                            initialTitle = route.title,
+                        )
+                        else -> AdvancedReminderScreen(
+                            onMessage = showMessage,
+                            onSaved = { navigate(Route.List) },
+                            initialTitle = route.title,
+                        )
                     }
                 }
                 is Route.Edit -> when (route.type) {
@@ -188,6 +275,23 @@ fun MainScreen() {
             }
         }
     }
+}
+
+private val savedFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+
+/**
+ * Google's speech recognition screen: no microphone permission needed in this app, and
+ * offline where the phone has the language downloaded. The parser understands English.
+ */
+private fun speechIntent(): Intent {
+    val locale = Locale.getDefault()
+    val language = if (locale.language == "en") locale.toLanguageTag() else "en-US"
+    return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a reminder, like \u201Ccall mom in 15 minutes\u201D")
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
 }
 
 /** Asks once per launch on Android 13+; reminders still save if the user declines. */

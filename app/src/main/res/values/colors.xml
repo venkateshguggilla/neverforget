@@ -6,4 +6,5 @@
     <color name="notif_chip_stroke">#FF0A58CA</color>
     <color name="notif_chip_text">#FF0A58CA</color>
     <color name="page_background">#FFF8F9FA</color>
+    <color name="shortcut_background">#FFCFE2FF</color>
 </resources>
