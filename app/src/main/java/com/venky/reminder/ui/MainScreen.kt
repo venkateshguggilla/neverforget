@@ -59,6 +59,8 @@ import com.venky.reminder.ui.edit.EditOneTimeScreen
 import com.venky.reminder.ui.list.ReminderListScreen
 import com.venky.reminder.ui.simple.SimpleReminderScreen
 import com.venky.reminder.ui.theme.LocalBsColors
+import com.venky.reminder.ui.voice.VoiceDone
+import com.venky.reminder.ui.voice.VoiceManageDialog
 import com.venky.reminder.ui.voice.VoiceReviewDialog
 import com.venky.reminder.ui.voice.VoiceViewModel
 import kotlinx.coroutines.flow.Flow
@@ -156,6 +158,27 @@ fun MainScreen(voiceRequests: Flow<VoiceRequest> = emptyFlow()) {
     }
     LaunchedEffect(voice) {
         voice.saved.collect { at -> showMessage("Reminder set for ${at.format(savedFormat)}") }
+    }
+    LaunchedEffect(voice) {
+        voice.done.collect { done ->
+            when (done) {
+                is VoiceDone.Deleted -> showUndo("Deleted \u201c${done.reminder.title}\u201d") { voice.undoDelete(done.reminder) }
+                is VoiceDone.Updated -> showMessage("Updated \u201c${done.reminder.title}\u201d")
+            }
+        }
+    }
+    val manage by voice.manage.collectAsStateWithLifecycle()
+    manage?.let { current ->
+        VoiceManageDialog(
+            state = current,
+            onConfirm = { voice.confirm() },
+            onPick = { voice.pick(it) },
+            onTryAgain = {
+                voice.dismissManage()
+                listen()
+            },
+            onDismiss = voice::dismissManage,
+        )
     }
     review?.let { current ->
         VoiceReviewDialog(
@@ -290,7 +313,7 @@ private fun speechIntent(): Intent {
     return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a reminder, like \u201Ccall mom in 15 minutes\u201D")
+        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a reminder, like \u201Ccall mom in 15 minutes\u201D, or \u201Cdelete call mom\u201D")
         .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
 }

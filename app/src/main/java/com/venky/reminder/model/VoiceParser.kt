@@ -35,6 +35,11 @@ object VoiceParser {
             override val title: String,
             val schedule: Schedule,
             override val alert: AlertStyle? = null,
+            /**
+             * Only a time of day was said ("at 7 am", "this evening"), no day or "in ...".
+             * Editing a repeat then keeps its days and changes just the time.
+             */
+            val clockOnly: Boolean = false,
         ) : Result
 
         /** Heard a title but not a usable time; [reason] says why, for the user. */
@@ -42,6 +47,8 @@ object VoiceParser {
             override val title: String,
             val reason: String,
             override val alert: AlertStyle? = null,
+            /** Nothing about time was said at all (as opposed to a time that doesn't work). */
+            val noTime: Boolean = false,
         ) : Result
     }
 
@@ -143,6 +150,7 @@ object VoiceParser {
 
             if (day == null && time == null && part == null) {
                 return notUnderstood("I didn't catch when. Try saying \"in 15 minutes\" or \"tomorrow at 9\".")
+                    .copy(noTime = true)
             }
 
             if (day != null) {
@@ -158,7 +166,7 @@ object VoiceParser {
                 .flatMap { date -> candidates.map { at(date, it) } }
                 .filter { it.isAfter(now) }
                 .minOrNull()!!
-            return understood(Schedule.Once(whenAt))
+            return understood(Schedule.Once(whenAt)).copy(clockOnly = true)
         }
 
         fun at(date: LocalDate, time: LocalTime): ZonedDateTime = ZonedDateTime.of(date, time, now.zone)
