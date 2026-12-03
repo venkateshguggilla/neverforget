@@ -27,10 +27,10 @@ object RestorePlan {
             .filterNot { sameness(it) in skip }
             .map { r ->
                 val fresh = r.copy(id = 0, snoozeUntil = null, snoozeCount = 0)
-                val next = when {
-                    !r.enabled -> r.triggerAt?.takeIf { r.type != ReminderType.ONE_TIME || it > now }
-                    // A one-time reminder whose time has passed stays in the list as done.
-                    r.type == ReminderType.ONE_TIME -> r.triggerAt?.takeIf { it > now }
+                // A one-time reminder whose time has passed stays in the list as done. Repeats,
+                // paused or not, get their next time (a paused one only rings once resumed).
+                val next = when (r.type) {
+                    ReminderType.ONE_TIME -> r.triggerAt?.takeIf { it > now }
                     else -> Schedule.upcoming(fresh, now, zone)
                 }
                 fresh.copy(triggerAt = next)

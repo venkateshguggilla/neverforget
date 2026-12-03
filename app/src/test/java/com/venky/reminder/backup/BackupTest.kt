@@ -62,6 +62,13 @@ class BackupTest {
         rows.forEach { assertEquals(0L, it.id); assertNull(it.snoozeUntil) }
     }
 
+    @Test fun paused_repeat_still_gets_a_next_time() {
+        val paused = all[1].copy(enabled = false, triggerAt = null)
+        val row = RestorePlan.prepare(listOf(paused), emptyList(), RestoreMode.REPLACE, now, zone).single()
+        assertEquals(false, row.enabled)
+        assertEquals(ms(3, 13), row.triggerAt)
+    }
+
     @Test fun add_mode_skips_reminders_already_there() {
         val rows = RestorePlan.prepare(all, existing = listOf(all[1].copy(id = 99)), mode = RestoreMode.ADD, now = now, zone = zone)
         assertEquals(listOf("Call mom", "Class", "Gym"), rows.map { it.title })
