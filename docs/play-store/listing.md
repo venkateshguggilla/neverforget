@@ -100,6 +100,9 @@ Mention in "What's new" for the first release: `First release.`
 
 | Asset | Size | How |
 |---|---|---|
-| App icon | 512 × 512 PNG | Android Studio → New → Image Asset → it writes `ic_launcher-playstore.png` (or export from the launcher icon) |
-| Feature graphic | 1024 × 500 PNG/JPG | Icon + app name on the brand blue (purple for AI) |
+| App icon | 512 × 512 PNG | `graphics/neverforget-icon-512.png`, `graphics/neverforget-ai-icon-512.png` |
+| Feature graphic | 1024 × 500 PNG | `graphics/neverforget-feature-1024x500.png`, `graphics/neverforget-ai-feature-1024x500.png` |
+
+The graphics are drawn by `graphics/make_graphics.py` (writes HTML pages) and rendered with
+Edge headless, e.g. `msedge --headless=new --window-size=1024,500 --screenshot=out.png page.html`.
 | Phone screenshots | 2–8, 16:9 or 9:16, min 320 px | See `screenshots/` |
