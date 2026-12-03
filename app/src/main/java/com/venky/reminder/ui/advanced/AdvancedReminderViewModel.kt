@@ -13,6 +13,8 @@ import com.venky.reminder.model.AlertSettings
 import com.venky.reminder.model.Recurrence
 import com.venky.reminder.model.ReminderType
 import com.venky.reminder.model.ReminderUnit
+import com.venky.reminder.model.RepeatOn
+import com.venky.reminder.model.RepeatOnRules
 import com.venky.reminder.model.alert
 import com.venky.reminder.model.withAlert
 import com.venky.reminder.model.Limits
@@ -24,7 +26,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.Duration
+import java.time.MonthDay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -38,15 +42,30 @@ enum class AdvancedMode(val label: String) {
     DATES("Specific dates"),
 }
 
+/** How a repeat cycle repeats: every N units, or on chosen days of the week, month or year. */
+enum class RepeatKind(val label: String, val repeatOn: RepeatOn?) {
+    INTERVAL("Interval", null),
+    WEEKLY("Weekly", RepeatOn.WEEK),
+    MONTHLY("Monthly", RepeatOn.MONTH),
+    YEARLY("Yearly", RepeatOn.YEAR),
+}
+
 data class AdvancedReminderState(
     val title: String = "",
     val mode: AdvancedMode = AdvancedMode.REPEAT,
 
     // Repeat cycle
+    val repeatKind: RepeatKind = RepeatKind.INTERVAL,
     val every: String = "1",
     val unit: ReminderUnit = ReminderUnit.DAYS,
     val startDate: LocalDate,
     val startTime: LocalTime,
+
+    // Weekly / monthly / yearly on chosen days, at onTime
+    val weekdays: Set<DayOfWeek> = emptySet(),
+    val monthDays: Set<Int> = emptySet(),
+    val yearDates: Set<MonthDay> = emptySet(),
+    val onTime: LocalTime = LocalTime.of(9, 0),
 
     // Specific dates
     val dates: Set<LocalDate> = emptySet(),
@@ -62,14 +81,25 @@ data class AdvancedReminderState(
     val titleError: String? = null,
     val everyError: String? = null,
     val datesError: String? = null,
+    val daysError: String? = null,
     val remindBeforeError: String? = null,
     val saving: Boolean = false,
     /** True when changing an existing reminder rather than adding one. */
     val editing: Boolean = false,
 ) {
+    /** The chosen days, encoded for storage (see RepeatOnRules). */
+    val repeatOnDays: List<Int>
+        get() = when (repeatKind) {
+            RepeatKind.INTERVAL -> emptyList()
+            RepeatKind.WEEKLY -> RepeatOnRules.encodeWeekdays(weekdays)
+            RepeatKind.MONTHLY -> RepeatOnRules.encodeMonthDays(monthDays)
+            RepeatKind.YEARLY -> RepeatOnRules.encodeYearDates(yearDates)
+        }
+
     val remindBeforeUnits: List<ReminderUnit>
         get() = when (mode) {
-            AdvancedMode.REPEAT -> Recurrence.remindBeforeUnits(unit)
+            AdvancedMode.REPEAT ->
+                if (repeatKind == RepeatKind.INTERVAL) Recurrence.remindBeforeUnits(unit) else Recurrence.DATE_REMIND_BEFORE_UNITS
             AdvancedMode.DATES -> Recurrence.DATE_REMIND_BEFORE_UNITS
         }
 
@@ -119,6 +149,12 @@ class AdvancedReminderViewModel(
         _state.value = _state.value.copy(
             title = reminder.title,
             mode = if (reminder.type == ReminderType.SPECIFIC_DATES) AdvancedMode.DATES else AdvancedMode.REPEAT,
+            repeatKind = RepeatKind.entries.firstOrNull { it.repeatOn != null && it.repeatOn == reminder.repeatOn }
+                ?: RepeatKind.INTERVAL,
+            weekdays = if (reminder.repeatOn == RepeatOn.WEEK) RepeatOnRules.weekdays(reminder.repeatOnDays) else emptySet(),
+            monthDays = if (reminder.repeatOn == RepeatOn.MONTH) reminder.repeatOnDays.toSet() else emptySet(),
+            yearDates = if (reminder.repeatOn == RepeatOn.YEAR) RepeatOnRules.yearDates(reminder.repeatOnDays) else emptySet(),
+            onTime = reminder.timeOfDay?.takeIf { reminder.type == ReminderType.ON_DAYS } ?: _state.value.onTime,
             every = reminder.repeatEvery?.toString() ?: "1",
             unit = reminder.repeatUnit ?: ReminderUnit.DAYS,
             startDate = start?.toLocalDate() ?: _state.value.startDate,
@@ -147,6 +183,33 @@ class AdvancedReminderViewModel(
 
     fun onUnitChange(value: ReminderUnit) =
         _state.update { it.copy(unit = value, everyError = null).withValidRemindBefore() }
+
+    /** Switching to weekly / monthly / yearly starts with today's day chosen, as a hint. */
+    fun onRepeatKindChange(value: RepeatKind) = _state.update {
+        val today = LocalDate.now()
+        it.copy(
+            repeatKind = value,
+            weekdays = if (value == RepeatKind.WEEKLY && it.weekdays.isEmpty()) setOf(today.dayOfWeek) else it.weekdays,
+            monthDays = if (value == RepeatKind.MONTHLY && it.monthDays.isEmpty()) setOf(today.dayOfMonth) else it.monthDays,
+            yearDates = if (value == RepeatKind.YEARLY && it.yearDates.isEmpty()) setOf(MonthDay.from(today)) else it.yearDates,
+            daysError = null,
+            everyError = null,
+        ).withValidRemindBefore()
+    }
+
+    fun onToggleWeekday(day: DayOfWeek) = _state.update {
+        it.copy(weekdays = if (day in it.weekdays) it.weekdays - day else it.weekdays + day, daysError = null)
+    }
+
+    fun onToggleMonthDay(day: Int) = _state.update {
+        it.copy(monthDays = if (day in it.monthDays) it.monthDays - day else it.monthDays + day, daysError = null)
+    }
+
+    fun onAddYearDate(date: MonthDay) = _state.update { it.copy(yearDates = it.yearDates + date, daysError = null) }
+
+    fun onRemoveYearDate(date: MonthDay) = _state.update { it.copy(yearDates = it.yearDates - date, daysError = null) }
+
+    fun onOnTimeChange(value: LocalTime) = _state.update { it.copy(onTime = value) }
 
     fun onStartDateChange(value: LocalDate) = _state.update { it.copy(startDate = value) }
 
@@ -178,7 +241,9 @@ class AdvancedReminderViewModel(
         if (current.saving) return
         val titleError = if (current.title.isBlank()) "Enter a title" else null
         when (current.mode) {
-            AdvancedMode.REPEAT -> saveRepeat(current, titleError, now)
+            AdvancedMode.REPEAT ->
+                if (current.repeatKind == RepeatKind.INTERVAL) saveRepeat(current, titleError, now)
+                else saveOnDays(current, titleError, now)
             AdvancedMode.DATES -> saveDates(current, titleError, now)
         }
     }
@@ -217,6 +282,42 @@ class AdvancedReminderViewModel(
                 repeatUnit = current.unit,
             ).withRemindBefore(current),
             SavedReminder("Every ${current.unit.format(every.toLong())}", next),
+        )
+    }
+
+    private fun saveOnDays(current: AdvancedReminderState, titleError: String?, now: ZonedDateTime) {
+        val kind = requireNotNull(current.repeatKind.repeatOn)
+        val days = current.repeatOnDays
+        val daysError = if (days.isEmpty()) {
+            when (current.repeatKind) {
+                RepeatKind.YEARLY -> "Add at least one date"
+                else -> "Pick at least one day"
+            }
+        } else {
+            null
+        }
+        val remindBeforeError = remindBeforeError(current) { offset ->
+            if (daysError == null && offset >= RepeatOnRules.shortestGap(kind, days)) {
+                "Must be less than the time between two reminders"
+            } else {
+                null
+            }
+        }
+        if (titleError != null || daysError != null || remindBeforeError != null) {
+            _state.update { it.copy(titleError = titleError, daysError = daysError, remindBeforeError = remindBeforeError) }
+            return
+        }
+        val next = requireNotNull(RepeatOnRules.next(kind, days, current.onTime, ZoneId.systemDefault(), after = now))
+        persist(
+            ReminderEntity(
+                title = current.title.trim(),
+                type = ReminderType.ON_DAYS,
+                triggerAt = next.toInstant().toEpochMilli(),
+                timeOfDay = current.onTime,
+                repeatOn = kind,
+                repeatOnDays = days,
+            ).withRemindBefore(current),
+            SavedReminder(RepeatOnRules.summary(kind, days), next),
         )
     }
 
@@ -280,7 +381,7 @@ class AdvancedReminderViewModel(
                 engine.save(reminder)
                 // Keep the mode so several date reminders can be added in a row.
                 _state.value = AdvancedReminderState.initial()
-                    .copy(mode = _state.value.mode, alert = alert)
+                    .copy(mode = _state.value.mode, repeatKind = _state.value.repeatKind, alert = alert)
                     .withValidRemindBefore()
             }
             _saved.send(saved)

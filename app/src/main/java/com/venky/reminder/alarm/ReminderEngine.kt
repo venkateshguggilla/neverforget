@@ -1,6 +1,8 @@
 package com.venky.reminder.alarm
 
 import android.content.Context
+import com.venky.reminder.backup.RestoreMode
+import com.venky.reminder.backup.RestorePlan
 import com.venky.reminder.data.ReminderEntity
 import com.venky.reminder.data.ReminderRepository
 import com.venky.reminder.model.AlertStyle
@@ -144,6 +146,29 @@ class ReminderEngine(
             }
         }
     }
+
+    /**
+     * Puts a backup's reminders in: with [RestoreMode.REPLACE] the current ones go first
+     * (their alarms and notifications too). Returns how many were added.
+     */
+    suspend fun restoreBackup(backup: List<ReminderEntity>, mode: RestoreMode, now: Long = System.currentTimeMillis()): Int =
+        mutex.withLock {
+            val existing = repository.getAll()
+            if (mode == RestoreMode.REPLACE) {
+                existing.forEach { r ->
+                    scheduler.cancelAll(r.id)
+                    AlarmService.stopIfRinging(context, r.id)
+                    ReminderNotifier.cancel(context, r.id)
+                    repository.delete(r)
+                }
+            }
+            val rows = RestorePlan.prepare(backup, existing, mode, now)
+            rows.forEach { row ->
+                val added = repository.add(row)
+                if (added.enabled) scheduler.schedule(added, now)
+            }
+            rows.size
+        }
 
     /** Rings an alarm-style reminder; otherwise, or if ringing can't start, posts the notification. */
     private fun alert(reminder: ReminderEntity, snoozed: Boolean) {

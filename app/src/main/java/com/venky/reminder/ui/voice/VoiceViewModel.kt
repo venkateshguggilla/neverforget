@@ -6,9 +6,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.venky.reminder.ReminderApp
+import com.venky.reminder.ai.AiStatus
+import com.venky.reminder.ai.VoiceAi
 import com.venky.reminder.alarm.ReminderEngine
 import com.venky.reminder.data.ReminderEntity
 import com.venky.reminder.data.ReminderRepository
+import com.venky.reminder.model.AiAction
+import com.venky.reminder.model.AiMerge
 import com.venky.reminder.model.AlertSettings
 import com.venky.reminder.model.AlertStyle
 import com.venky.reminder.model.Limits
@@ -63,6 +67,9 @@ sealed interface VoiceManage {
 
     data class NotFound(override val heard: String, val message: String) : VoiceManage
 
+    /** The on-device model is reading what was said. */
+    data class Thinking(override val heard: String) : VoiceManage
+
     /** What to do once the reminder is known. */
     sealed interface Action {
         data object Delete : Action
@@ -80,7 +87,22 @@ sealed interface VoiceDone {
 class VoiceViewModel(
     private val engine: ReminderEngine,
     private val repository: ReminderRepository,
+    private val ai: VoiceAi?,
 ) : ViewModel() {
+    /** False in the plain app, which has no AI. */
+    val hasAi: Boolean = ai != null
+    val aiStatus: StateFlow<AiStatus> = ai?.status ?: MutableStateFlow(AiStatus.NotDownloaded)
+
+    /** The card on screen came from the on-device model, not the built-in parser. */
+    private val _viaAi = MutableStateFlow(false)
+    val viaAi: StateFlow<Boolean> = _viaAi.asStateFlow()
+
+    fun downloadAi() = ai?.download()
+
+    fun useMobileDataForAi() = ai?.useMobileData()
+
+    fun removeAi() = ai?.remove()
+
     private val _review = MutableStateFlow<VoiceReview?>(null)
     val review: StateFlow<VoiceReview?> = _review.asStateFlow()
 
@@ -98,6 +120,7 @@ class VoiceViewModel(
     fun onHeard(text: String, now: ZonedDateTime = ZonedDateTime.now()) {
         _review.value = null
         _manage.value = null
+        _viaAi.value = false
         val intent = VoiceCommand.classify(text)
         if (intent is VoiceCommand.Intent.Create) {
             create(text, now)
@@ -116,7 +139,7 @@ class VoiceViewModel(
                 is VoiceCommand.Intent.Rename -> {
                     val split = VoiceCommand.split(intent.rest, reminders) { it.isNotBlank() }
                     if (split == null) {
-                        notFound(text, intent.rest.substringBefore(" to ").substringBefore(" as "))
+                        notFound(text, intent.rest.substringBefore(" to ").substringBefore(" as "), now)
                     } else {
                         val title = VoiceCommand.newTitle(split.remainder).take(Limits.MAX_TITLE_LENGTH)
                         resolve(text, split.matches, VoiceManage.Action.Rename(title), "", now)
@@ -134,14 +157,18 @@ class VoiceViewModel(
                         }
                         // "move the car at 5" is a new reminder, not an edit.
                         VoiceParser.parse(text, now) is VoiceParser.Result.Understood -> create(text, now)
-                        else -> notFound(text, intent.rest.substringBefore(" to "))
+                        else -> notFound(text, intent.rest.substringBefore(" to "), now)
                     }
                 }
             }
         }
     }
 
-    private fun notFound(heard: String, query: String) {
+    private fun notFound(heard: String, query: String, now: ZonedDateTime) {
+        askAiOr(heard, now) { showNotFound(heard, query) }
+    }
+
+    private fun showNotFound(heard: String, query: String) {
         _manage.value = VoiceManage.NotFound(
             heard,
             "I couldn't find a reminder called “${query.trim()}”. Say its title as it appears in your list.",
@@ -156,7 +183,7 @@ class VoiceViewModel(
         now: ZonedDateTime,
     ) {
         when (matches.size) {
-            0 -> notFound(heard, query)
+            0 -> notFound(heard, query, now)
             1 -> proceed(heard, matches.single().reminder, action, now)
             else -> _manage.value = VoiceManage.Pick(heard, matches.map { it.reminder }, action)
         }
@@ -222,6 +249,87 @@ class VoiceViewModel(
 
     private fun create(text: String, now: ZonedDateTime) {
         val result = VoiceParser.parse(text, now)
+        // A guessed 9 AM ("dentist tomorrow, after lunch-ish") is worth a second opinion too.
+        val unsure = result is VoiceParser.Result.NotUnderstood ||
+            (result is VoiceParser.Result.Understood && result.timeGuessed)
+        if (unsure) {
+            askAiOr(text, now, parsed = result) { showCreate(text, result) }
+        } else {
+            showCreate(text, result)
+        }
+    }
+
+    /**
+     * When there's a model, lets it try a sentence the parser couldn't read; [orElse] shows
+     * the parser's own answer if the model can't help either.
+     */
+    private fun askAiOr(heard: String, now: ZonedDateTime, parsed: VoiceParser.Result? = null, orElse: () -> Unit) {
+        if (ai == null || !ai.isReady) {
+            orElse()
+            return
+        }
+        val thinking = VoiceManage.Thinking(heard)
+        _manage.value = thinking
+        viewModelScope.launch {
+            val reminders = repository.reminders.first()
+            val action = ai.interpret(heard, now, reminders.map { it.title }.distinct())
+            if (_manage.value !== thinking) return@launch // cancelled meanwhile
+            _manage.value = null
+            if (action != null && applyAi(heard, action, reminders, now, parsed)) {
+                _viaAi.value = true
+            } else {
+                orElse()
+            }
+        }
+    }
+
+    /** Shows the card for what the model asked for; false when it doesn't fit the reminders. */
+    private fun applyAi(
+        heard: String,
+        action: AiAction,
+        reminders: List<ReminderEntity>,
+        now: ZonedDateTime,
+        parsed: VoiceParser.Result?,
+    ): Boolean {
+        fun found(title: String) = VoiceCommand.matches(title, reminders)
+        when (action) {
+            is AiAction.Create -> {
+                // The model's tidy title always; its time only where the parser had no better answer.
+                val fromAi = action.whenText?.let { VoiceCommand.parseChange(it, now) } as? VoiceParser.Result.Understood
+                val fromParser = parsed as? VoiceParser.Result.Understood
+                val schedule = AiMerge.schedule(fromParser?.schedule, fromAi?.schedule)
+                _review.value = VoiceReview(
+                    heard,
+                    action.title.take(Limits.MAX_TITLE_LENGTH),
+                    schedule,
+                    problem = if (schedule == null) (parsed as? VoiceParser.Result.NotUnderstood)?.reason
+                        ?: "I didn't catch when. Try saying \"in 15 minutes\" or \"tomorrow at 9\"." else null,
+                    alert = action.alert ?: fromAi?.alert ?: parsed?.alert ?: AlertStyle.NOTIFICATION,
+                )
+            }
+            is AiAction.Delete -> {
+                val matches = found(action.title).ifEmpty { return false }
+                resolve(heard, matches, VoiceManage.Action.Delete, action.title, now)
+            }
+            is AiAction.Rename -> {
+                val matches = found(action.title).ifEmpty { return false }
+                val title = action.newTitle.take(Limits.MAX_TITLE_LENGTH)
+                resolve(heard, matches, VoiceManage.Action.Rename(title), action.title, now)
+            }
+            is AiAction.Change -> {
+                val matches = found(action.title).ifEmpty { return false }
+                val alertOnly = action.alert?.let { VoiceParser.Result.NotUnderstood("", "", alert = it, noTime = true) }
+                val change = when (val parsed = action.whenText?.let { VoiceCommand.parseChange(it, now) }) {
+                    is VoiceParser.Result.Understood -> parsed.copy(alert = action.alert ?: parsed.alert)
+                    else -> alertOnly ?: return false
+                }
+                resolve(heard, matches, VoiceManage.Action.Edit(change), action.title, now)
+            }
+        }
+        return true
+    }
+
+    private fun showCreate(text: String, result: VoiceParser.Result) {
         val alert = result.alert ?: AlertStyle.NOTIFICATION
         _review.value = when (result) {
             is VoiceParser.Result.Understood -> VoiceReview(text, result.title, result.schedule, problem = null, alert = alert)
@@ -280,7 +388,7 @@ class VoiceViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReminderApp
-                VoiceViewModel(app.engine, app.repository)
+                VoiceViewModel(app.engine, app.repository, app.ai)
             }
         }
     }

@@ -95,6 +95,13 @@ class VoiceCommandTest {
         assertEquals(ms(at(10, 19)), apply(once(1, "Call mom"), "7 pm").triggerAt)
     }
 
+    @Test fun new_day_without_time_keeps_old_time() {
+        // Call mom tomorrow at 6 PM -> "saturday": Saturday at 6 PM, not 9 AM.
+        assertEquals(ms(at(14, 18)), apply(once(1, "Call mom", at(11, 18)), "saturday").triggerAt)
+        // A time that was said still wins.
+        assertEquals(ms(at(14, 10)), apply(once(1, "Call mom", at(11, 18)), "saturday at 10 am").triggerAt)
+    }
+
     @Test fun alert_only_change_keeps_time() {
         val r = apply(once(1, "Call mom"), "an alarm")
         assertEquals(AlertStyle.ALARM, r.alertStyle)

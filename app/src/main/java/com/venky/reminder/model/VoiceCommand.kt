@@ -160,20 +160,29 @@ object VoiceCommand {
                     repeatUnit = schedule.unit,
                     dates = emptyList(),
                     timeOfDay = null,
+                    repeatOn = null,
+                    repeatOnDays = emptyList(),
                     triggerAt = Recurrence.nextOccurrence(schedule.start, schedule.every, schedule.unit, now)
                         .toInstant().toEpochMilli(),
                 )
                 is VoiceParser.Schedule.Once -> when (target.type) {
-                    ReminderType.ONE_TIME -> base.copy(triggerAt = schedule.at.toInstant().toEpochMilli())
+                    ReminderType.ONE_TIME -> {
+                        // "move call mom to Saturday" keeps its 6 PM rather than the parser's 9 AM guess.
+                        val oldTime = target.triggerAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalTime() }
+                        val at = if (change.timeGuessed && oldTime != null) schedule.at.with(oldTime) else schedule.at
+                        if (!at.isAfter(now)) return EditOutcome.Problem("That time has already passed.")
+                        base.copy(triggerAt = at.toInstant().toEpochMilli())
+                    }
                     ReminderType.REPEAT -> {
                         val every = target.repeatEvery ?: return EditOutcome.Problem("That reminder's schedule is incomplete.")
                         val unit = target.repeatUnit ?: return EditOutcome.Problem("That reminder's schedule is incomplete.")
                         val oldStart = target.startAt?.let { Instant.ofEpochMilli(it).atZone(zone) } ?: now
                         // A bare time keeps the cycle's days; a day ("on Friday") moves the cycle there.
-                        val start = if (change.clockOnly) {
-                            oldStart.with(schedule.at.toLocalTime()).withSecond(0).withNano(0)
-                        } else {
-                            schedule.at
+                        val start = when {
+                            change.clockOnly -> oldStart.with(schedule.at.toLocalTime()).withSecond(0).withNano(0)
+                            // A day without a time keeps the cycle's time of day.
+                            change.timeGuessed -> schedule.at.with(oldStart.toLocalTime())
+                            else -> schedule.at
                         }
                         base.copy(
                             startAt = start.toInstant().toEpochMilli(),
@@ -189,6 +198,17 @@ object VoiceCommand {
                             ?: return EditOutcome.Problem("All of that reminder's dates have passed.")
                         base.copy(timeOfDay = time, triggerAt = next.toInstant().toEpochMilli())
                     }
+                    ReminderType.ON_DAYS -> {
+                        // "move gym to 7 am" keeps Monday and Wednesday and changes only the time.
+                        if (!change.clockOnly) {
+                            return EditOutcome.Problem("For a reminder on chosen days, say just the new time, or edit the days in the app.")
+                        }
+                        val kind = target.repeatOn ?: return EditOutcome.Problem("That reminder's schedule is incomplete.")
+                        val time = schedule.at.toLocalTime().withSecond(0).withNano(0)
+                        val next = RepeatOnRules.next(kind, target.repeatOnDays, time, zone, now)
+                            ?: return EditOutcome.Problem("That reminder has no days chosen.")
+                        base.copy(timeOfDay = time, triggerAt = next.toInstant().toEpochMilli())
+                    }
                 }
             }
         }
@@ -199,6 +219,12 @@ object VoiceCommand {
     private fun withValidRemindBefore(r: ReminderEntity): ReminderEntity {
         val amount = r.remindBeforeAmount ?: return r
         val unit = r.remindBeforeUnit ?: return r
+        if (r.type == ReminderType.ON_DAYS) {
+            val kind = r.repeatOn ?: return r
+            val allowed = unit in Recurrence.DATE_REMIND_BEFORE_UNITS &&
+                Recurrence.offset(amount, unit) < RepeatOnRules.shortestGap(kind, r.repeatOnDays)
+            return if (allowed) r else r.copy(remindBeforeAmount = null, remindBeforeUnit = null)
+        }
         if (r.type != ReminderType.REPEAT) return r
         val every = r.repeatEvery ?: return r
         val repeatUnit = r.repeatUnit ?: return r

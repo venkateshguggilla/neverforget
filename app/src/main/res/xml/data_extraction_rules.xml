@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android's own backup (Android 12+). Only the reminders database and settings: never the
+    on-device AI model (2.6 GB, far over the 25 MB limit, and it downloads again by itself),
+    the model download state, or the Google Drive sign-in (a new install asks again).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="ai.xml" />
+        <exclude domain="sharedpref" path="backup.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="ai.xml" />
+        <exclude domain="sharedpref" path="backup.xml" />
+    </device-transfer>
+</data-extraction-rules>

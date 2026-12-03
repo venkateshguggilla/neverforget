@@ -41,6 +41,15 @@ object Schedule {
             ReminderType.SPECIFIC_DATES -> reminder.timeOfDay?.let { time ->
                 Recurrence.nextDate(reminder.dates, time, zone, after.at(zone))?.millis()
             }
+            ReminderType.ON_DAYS -> {
+                val kind = reminder.repeatOn
+                val time = reminder.timeOfDay
+                if (kind == null || time == null) {
+                    null
+                } else {
+                    RepeatOnRules.next(kind, reminder.repeatOnDays, time, zone, after.at(zone))?.millis()
+                }
+            }
         }
 
     /** The stored trigger time if it's still ahead, otherwise the next occurrence after [now]. */
@@ -81,6 +90,13 @@ object Schedule {
             ReminderType.SPECIFIC_DATES -> reminder.timeOfDay?.let { time ->
                 Recurrence.lastDateBetween(reminder.dates, time, zone, (triggerAt - 1).at(zone), now.at(zone))?.millis()
             } ?: triggerAt
+            ReminderType.ON_DAYS -> {
+                val kind = reminder.repeatOn
+                val time = reminder.timeOfDay
+                val latest = if (kind == null || time == null) null
+                else RepeatOnRules.latestAtOrBefore(kind, reminder.repeatOnDays, time, zone, now.at(zone))?.millis()
+                latest?.takeIf { it >= triggerAt } ?: triggerAt
+            }
         }
     }
 

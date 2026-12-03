@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,7 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -43,12 +46,14 @@ fun VoiceManageDialog(
     onPick: (ReminderEntity) -> Unit,
     onTryAgain: () -> Unit,
     onDismiss: () -> Unit,
+    viaAi: Boolean = false,
 ) {
     val title = when (state) {
         is VoiceManage.ConfirmDelete -> "Delete this reminder?"
         is VoiceManage.ConfirmEdit -> if (state.after != null) "Change this reminder?" else "Can't change that"
         is VoiceManage.Pick -> "Which one?"
         is VoiceManage.NotFound -> "Reminder not found"
+        is VoiceManage.Thinking -> "Thinking\u2026"
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -65,6 +70,7 @@ fun VoiceManageDialog(
                     color = LocalBsColors.current.muted,
                     modifier = Modifier.semantics { contentDescription = "You said: ${state.heard}" },
                 )
+                if (viaAi) AiNote()
                 when (state) {
                     is VoiceManage.ConfirmDelete -> ReminderCard(state.target)
                     is VoiceManage.ConfirmEdit -> {
@@ -91,6 +97,14 @@ fun VoiceManageDialog(
                         }
                     }
                     is VoiceManage.NotFound -> BsWarningAlert(state.message)
+                    is VoiceManage.Thinking -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    ) {
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                        Text("Reading that with the on-device AI", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         },
@@ -105,7 +119,7 @@ fun VoiceManageDialog(
                         BsButton("Try again", onClick = onTryAgain)
                     }
                 is VoiceManage.NotFound -> BsButton("Try again", onClick = onTryAgain)
-                is VoiceManage.Pick -> Unit
+                is VoiceManage.Pick, is VoiceManage.Thinking -> Unit
             }
         },
         dismissButton = {
@@ -116,6 +130,20 @@ fun VoiceManageDialog(
             }
         },
     )
+}
+
+/** Says the card came from the on-device model, so an odd result is easier to understand. */
+@Composable
+fun AiNote() {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
+        Icon(
+            painterResource(R.drawable.ic_ai),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(end = 8.dp).size(18.dp),
+        )
+        Text("Understood by on-device AI", style = MaterialTheme.typography.bodySmall, color = LocalBsColors.current.muted)
+    }
 }
 
 @Composable

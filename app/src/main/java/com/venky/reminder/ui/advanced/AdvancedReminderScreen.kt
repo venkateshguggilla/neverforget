@@ -125,20 +125,70 @@ fun AdvancedReminderScreen(
 
 @Composable
 private fun RepeatSection(state: AdvancedReminderState, viewModel: AdvancedReminderViewModel) {
-    AmountAndUnitRow(
-        label = "Repeat every",
-        amount = state.every,
-        onAmountChange = viewModel::onEveryChange,
-        error = state.everyError,
-        unit = state.unit,
-        units = ReminderUnit.entries,
-        onUnitChange = viewModel::onUnitChange,
-    )
-
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        DateButton("Start date", state.startDate, viewModel::onStartDateChange, Modifier.weight(1f))
-        TimeButton("Start time", state.startTime, viewModel::onStartTimeChange, Modifier.weight(1f))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BsLabel("Repeat", heading = true)
+        BsButtonGroup(
+            options = RepeatKind.entries.map { it to it.label },
+            selected = state.repeatKind,
+            onSelect = viewModel::onRepeatKindChange,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
+
+    when (state.repeatKind) {
+        RepeatKind.INTERVAL -> {
+            AmountAndUnitRow(
+                label = "Repeat every",
+                amount = state.every,
+                onAmountChange = viewModel::onEveryChange,
+                error = state.everyError,
+                unit = state.unit,
+                units = ReminderUnit.entries,
+                onUnitChange = viewModel::onUnitChange,
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DateButton("Start date", state.startDate, viewModel::onStartDateChange, Modifier.weight(1f))
+                TimeButton("Start time", state.startTime, viewModel::onStartTimeChange, Modifier.weight(1f))
+            }
+        }
+        else -> OnDaysSection(state, viewModel)
+    }
+}
+
+@Composable
+private fun OnDaysSection(state: AdvancedReminderState, viewModel: AdvancedReminderViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (state.repeatKind) {
+            RepeatKind.WEEKLY -> {
+                BsLabel("On these days", heading = true)
+                WeekdayPicker(state.weekdays, viewModel::onToggleWeekday)
+            }
+            RepeatKind.MONTHLY -> {
+                BsLabel("On these days of the month", heading = true)
+                MonthDayPicker(
+                    state.monthDays,
+                    viewModel::onToggleMonthDay,
+                    Modifier
+                        .border(1.dp, LocalBsColors.current.border, MaterialTheme.shapes.small)
+                        .padding(4.dp),
+                )
+                if (state.monthDays.any { it > 28 }) {
+                    BsHelp("In shorter months, the 29th to 31st fall on the month's last day.")
+                }
+            }
+            RepeatKind.YEARLY -> {
+                BsLabel("On these dates every year", heading = true)
+                YearDatesPicker(state.yearDates, viewModel::onAddYearDate, viewModel::onRemoveYearDate)
+                if (state.yearDates.any { it.monthValue == 2 && it.dayOfMonth == 29 }) {
+                    BsHelp("Feb 29 falls on Feb 28 in years without it.")
+                }
+            }
+            RepeatKind.INTERVAL -> Unit
+        }
+        state.daysError?.let { BsHelp(it, error = true) }
+    }
+    TimeButton("At", state.onTime, viewModel::onOnTimeChange, Modifier.fillMaxWidth())
 }
 
 @Composable

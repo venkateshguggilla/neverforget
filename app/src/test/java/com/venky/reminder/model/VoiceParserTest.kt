@@ -183,4 +183,41 @@ class VoiceParserTest {
     fun numbersInTheTitleThatAreNotTimesStay() {
         assertEquals("Buy 2 notebooks", once("buy two notebooks in 15 minutes").first)
     }
+
+    @Test
+    fun noonAndLunch() {
+        assertEquals("Call the bank" to at(11, 12), once("call the bank at noon tomorrow"))
+        assertEquals("Call the bank" to at(11, 12), once("call the bank tomorrow midday"))
+        assertEquals("Dentist" to at(11, 14), once("dentist after lunch"))
+        assertEquals("Team meeting" to at(12, 13), once("team meeting at lunchtime on thursday"))
+        // "lunch" as a thing, not a time
+        assertEquals("Buy lunch", once("buy lunch tomorrow").first)
+    }
+
+    @Test
+    fun spokenClockTimesAndMeals() {
+        assertEquals("Pick up the kids from school" to at(11, 15, 15), once("I gotta pick up the kids from school at like quarter past three"))
+        // 3:15 pm today has passed (it is 3:27 pm), so tomorrow afternoon, not 3:15 am
+        assertEquals("Gym" to at(10, 18, 30), once("gym at half past six"))
+        assertEquals("Call" to at(10, 16, 45), once("call at quarter to five"))
+        assertEquals("Dentist" to at(11, 20), once("dentist tomorrow, sometime after dinner"))
+        assertEquals("Order food" to at(11, 19), once("order food tomorrow at dinnertime"))
+    }
+
+    @Test
+    fun casualLeadIns() {
+        assertEquals("The dentist thing", once("the dentist thing, ping me after lunch").first)
+        assertEquals("Mom's birthday", once("don't let me forget mom's birthday on the 20th").first)
+        assertEquals("Pick up the kids", once("I gotta pick up the kids at 3").first)
+    }
+
+    @Test
+    fun guessedTimeIsFlagged() {
+        val guessed = VoiceParser.parse("call mom tomorrow", now) as Result.Understood
+        assertTrue(guessed.timeGuessed)
+        val said = VoiceParser.parse("call mom tomorrow at 9", now) as Result.Understood
+        assertEquals(false, said.timeGuessed)
+        val repeatGuessed = VoiceParser.parse("water plants every monday", now) as Result.Understood
+        assertTrue(repeatGuessed.timeGuessed)
+    }
 }

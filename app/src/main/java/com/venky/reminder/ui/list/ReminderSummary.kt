@@ -2,6 +2,7 @@ package com.venky.reminder.ui.list
 
 import com.venky.reminder.data.ReminderEntity
 import com.venky.reminder.model.ReminderType
+import com.venky.reminder.model.RepeatOnRules
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -26,6 +27,7 @@ fun ReminderEntity.summary(zone: ZoneId = ZoneId.systemDefault()): String {
         ReminderType.ONE_TIME -> "Once"
         ReminderType.REPEAT -> "Every ${repeatUnit?.format(repeatEvery?.toLong() ?: 1) ?: "?"}"
         ReminderType.SPECIFIC_DATES -> if (dates.size == 1) "1 date" else "${dates.size} dates"
+        ReminderType.ON_DAYS -> repeatOn?.let { RepeatOnRules.summary(it, repeatOnDays) } ?: "Repeats"
     }
     val next = triggerAt?.let { "next ${Instant.ofEpochMilli(it).atZone(zone).format(dateTimeFormat)}" }
         ?: if (type == ReminderType.ONE_TIME) null else "nothing left to fire" // the list shows a "Done" badge

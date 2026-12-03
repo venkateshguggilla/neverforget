@@ -27,11 +27,17 @@ import com.venky.reminder.ui.AlertOptions
 import com.venky.reminder.ui.bs.BsButton
 import com.venky.reminder.ui.bs.BsTextField
 import com.venky.reminder.ui.bs.readableWidth
+import com.venky.reminder.ui.DateButton
+import com.venky.reminder.ui.TimeButton
 import com.venky.reminder.ui.UnitDropdown
+import com.venky.reminder.ui.bs.BsButtonGroup
+import com.venky.reminder.ui.bs.BsHelp
+import com.venky.reminder.ui.bs.BsLabel
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 private val triggerFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 @Composable
 fun SimpleReminderScreen(
@@ -80,25 +86,47 @@ fun SimpleReminderScreen(
             ),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BsTextField(
-                value = state.amount,
-                onValueChange = viewModel::onAmountChange,
-                label = "Remind me in",
-                placeholder = "e.g. 15",
-                error = state.amountError,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done,
-                ),
-                modifier = Modifier.weight(1f),
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BsLabel("When", heading = true)
+            BsButtonGroup(
+                options = listOf(SimpleMode.IN to "In a while", SimpleMode.AT to "At a time"),
+                selected = state.mode,
+                onSelect = viewModel::onModeChange,
+                modifier = Modifier.fillMaxWidth(),
             )
-            UnitDropdown(
-                selected = state.unit,
-                options = ReminderUnit.entries,
-                onSelect = viewModel::onUnitChange,
-                modifier = Modifier.weight(1f),
-            )
+            when (state.mode) {
+                SimpleMode.IN -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BsTextField(
+                        value = state.amount,
+                        onValueChange = viewModel::onAmountChange,
+                        label = "Remind me in",
+                        placeholder = "e.g. 15",
+                        error = state.amountError,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    UnitDropdown(
+                        selected = state.unit,
+                        options = ReminderUnit.entries,
+                        onSelect = viewModel::onUnitChange,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                SimpleMode.AT -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TimeButton("Time", state.time, { viewModel.onTimeChange(it) }, Modifier.weight(1f))
+                        DateButton("Date", state.date, viewModel::onDateChange, Modifier.weight(1f))
+                    }
+                    when {
+                        state.timeError != null -> BsHelp(state.timeError!!, error = true)
+                        state.movedToTomorrow ->
+                            BsHelp("${state.time.format(timeFormat)} has already passed today, so it's set for tomorrow.")
+                    }
+                }
+            }
         }
 
         AlertOptions(state.alert, viewModel::onAlertChange)

@@ -8,7 +8,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [ReminderEntity::class], version = 3)
+@Database(entities = [ReminderEntity::class], version = 4)
 @TypeConverters(Converters::class)
 abstract class ReminderDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
@@ -27,9 +27,16 @@ abstract class ReminderDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE reminders ADD COLUMN repeat_on TEXT")
+                db.execSQL("ALTER TABLE reminders ADD COLUMN repeat_on_days TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun create(context: Context): ReminderDatabase =
             Room.databaseBuilder(context, ReminderDatabase::class.java, "reminders.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

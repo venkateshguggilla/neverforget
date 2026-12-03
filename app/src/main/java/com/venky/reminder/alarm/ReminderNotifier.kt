@@ -20,6 +20,7 @@ import com.venky.reminder.R
 import com.venky.reminder.data.ReminderEntity
 import com.venky.reminder.model.AlertStyle
 import com.venky.reminder.model.ReminderType
+import com.venky.reminder.model.RepeatOnRules
 import com.venky.reminder.model.ReminderUnit
 import java.time.Instant
 import java.time.ZoneId
@@ -70,6 +71,8 @@ object ReminderNotifier {
             snoozed -> "Snoozed reminder"
             reminder.type == ReminderType.REPEAT && reminder.repeatEvery != null ->
                 "Repeats every ${reminder.repeatUnit!!.format(reminder.repeatEvery.toLong())}"
+            reminder.type == ReminderType.ON_DAYS && reminder.repeatOn != null ->
+                "Repeats ${RepeatOnRules.summary(reminder.repeatOn, reminder.repeatOnDays).replaceFirstChar { it.lowercase() }}"
             else -> "Don't forget!"
         }
         val notification = builder(context, reminder, soundChannel(context, reminder), AlarmKind.MAIN)

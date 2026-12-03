@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only to download the AI model once; nothing you say is sent anywhere. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To say "waiting for Wi-Fi" instead of a stuck 0%. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application>
+        <!-- The model runs on the GPU through OpenCL, which Android only exposes to apps that ask.
+             Optional: phones without it use the CPU. -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
+
+        <!-- Sent by the system's download manager when the model download ends. -->
+        <receiver
+            android:name=".ai.ModelDownloadReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

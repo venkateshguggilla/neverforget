@@ -13,6 +13,14 @@ class Converters {
     fun stringToDates(value: String): List<LocalDate> =
         if (value.isEmpty()) emptyList() else value.split(",").map(LocalDate::parse)
 
+    /** Stored as comma-separated numbers, e.g. "1,3,5". */
+    @TypeConverter
+    fun intsToString(values: List<Int>): String = values.joinToString(",")
+
+    @TypeConverter
+    fun stringToInts(value: String): List<Int> =
+        if (value.isEmpty()) emptyList() else value.split(",").mapNotNull { it.trim().toIntOrNull() }
+
     @TypeConverter
     fun timeToString(time: LocalTime?): String? = time?.toString()
 

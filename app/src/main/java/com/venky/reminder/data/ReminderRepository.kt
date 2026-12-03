@@ -9,6 +9,8 @@ class ReminderRepository(private val dao: ReminderDao) {
 
     suspend fun getById(id: Long): ReminderEntity? = dao.getById(id)
 
+    suspend fun getAll(): List<ReminderEntity> = dao.getAll()
+
     suspend fun getScheduled(): List<ReminderEntity> = dao.getScheduled()
 
     /** Inserts [reminder] and returns it with its new id. */

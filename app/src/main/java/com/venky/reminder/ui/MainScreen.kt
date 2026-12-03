@@ -56,9 +56,14 @@ import com.venky.reminder.ui.advanced.AdvancedReminderScreen
 import com.venky.reminder.ui.bs.BsNavTabs
 import com.venky.reminder.ui.bs.readableWidth
 import com.venky.reminder.ui.edit.EditOneTimeScreen
+import com.venky.reminder.ui.backup.BackupScreen
+import com.venky.reminder.ui.backup.BackupViewModel
+import com.venky.reminder.ui.backup.FirstRestoreDialog
+import com.venky.reminder.ui.list.AddReminderButtons
 import com.venky.reminder.ui.list.ReminderListScreen
 import com.venky.reminder.ui.simple.SimpleReminderScreen
 import com.venky.reminder.ui.theme.LocalBsColors
+import com.venky.reminder.ui.voice.AiModelDialog
 import com.venky.reminder.ui.voice.VoiceDone
 import com.venky.reminder.ui.voice.VoiceManageDialog
 import com.venky.reminder.ui.voice.VoiceReviewDialog
@@ -89,9 +94,11 @@ private sealed interface Route {
     /** New reminder: the Simple and Advanced tabs, optionally with a title already filled in. */
     data class Add(val title: String? = null) : Route
     data class Edit(val id: Long, val type: ReminderType) : Route
+    data object Backup : Route
 
     fun encode(): String = when (this) {
         List -> "list"
+        Backup -> "backup"
         is Add -> if (title == null) "add" else "add:" + URLEncoder.encode(title, "UTF-8")
         is Edit -> "edit:$id:${type.name}"
     }
@@ -99,12 +106,13 @@ private sealed interface Route {
     /** Where back goes from here; null at the top. */
     fun parent(): Route? = when (this) {
         List -> null
-        is Add, is Edit -> List
+        is Add, is Edit, Backup -> List
     }
 
     companion object {
         fun decode(value: String): Route = when {
             value == "add" -> Add()
+            value == "backup" -> Backup
             value.startsWith("add:") -> Add(URLDecoder.decode(value.removePrefix("add:"), "UTF-8"))
             value.startsWith("edit:") -> value.split(":").let { Edit(it[1].toLong(), ReminderType.valueOf(it[2])) }
             else -> List
@@ -168,9 +176,22 @@ fun MainScreen(voiceRequests: Flow<VoiceRequest> = emptyFlow()) {
         }
     }
     val manage by voice.manage.collectAsStateWithLifecycle()
+    val viaAi by voice.viaAi.collectAsStateWithLifecycle()
+    val aiStatus by voice.aiStatus.collectAsStateWithLifecycle()
+    var showAiModel by rememberSaveable { mutableStateOf(false) }
+    if (showAiModel) {
+        AiModelDialog(
+            status = aiStatus,
+            onDownload = { voice.downloadAi() },
+            onUseMobileData = { voice.useMobileDataForAi() },
+            onRemove = { voice.removeAi() },
+            onDismiss = { showAiModel = false },
+        )
+    }
     manage?.let { current ->
         VoiceManageDialog(
             state = current,
+            viaAi = viaAi,
             onConfirm = { voice.confirm() },
             onPick = { voice.pick(it) },
             onTryAgain = {
@@ -183,6 +204,7 @@ fun MainScreen(voiceRequests: Flow<VoiceRequest> = emptyFlow()) {
     review?.let { current ->
         VoiceReviewDialog(
             review = current,
+            viaAi = viaAi,
             onTitleChange = voice::onTitleChange,
             onAlertChange = voice::onAlertChange,
             onSave = { voice.save() },
@@ -198,6 +220,20 @@ fun MainScreen(voiceRequests: Flow<VoiceRequest> = emptyFlow()) {
         )
     }
     route.parent()?.let { parent -> BackHandler { navigate(parent) } }
+
+    // Backup: one view model for the Backup screen and the first-launch "Restore?" offer.
+    val backupViewModel: BackupViewModel = viewModel(factory = BackupViewModel.Factory)
+    val backupState by backupViewModel.state.collectAsStateWithLifecycle()
+    if (route == Route.List && backupState.offerFirstRestore && review == null && manage == null) {
+        FirstRestoreDialog(
+            onRestore = {
+                backupViewModel.dismissFirstRestore()
+                navigate(Route.Backup)
+                backupViewModel.connect()
+            },
+            onNotNow = backupViewModel::dismissFirstRestore,
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -215,9 +251,22 @@ fun MainScreen(voiceRequests: Flow<VoiceRequest> = emptyFlow()) {
                             Route.List -> stringResource(R.string.app_name)
                             is Route.Add -> "New reminder"
                             is Route.Edit -> "Edit reminder"
+                            Route.Backup -> "Backup"
                         },
                         modifier = Modifier.semantics { heading() },
                     )
+                },
+                actions = {
+                    if (route == Route.List) {
+                        IconButton(onClick = { navigate(Route.Backup) }) {
+                            Icon(painterResource(R.drawable.ic_backup), contentDescription = "Backup")
+                        }
+                    }
+                    if (route == Route.List && voice.hasAi) {
+                        IconButton(onClick = { showAiModel = true }) {
+                            Icon(painterResource(R.drawable.ic_ai), contentDescription = "On-device AI")
+                        }
+                    }
                 },
                 navigationIcon = {
                     route.parent()?.let { parent ->
@@ -231,34 +280,15 @@ fun MainScreen(voiceRequests: Flow<VoiceRequest> = emptyFlow()) {
         // Adding is the main action, so it's a labeled button within thumb reach rather than
         // a small icon in the top bar.
         floatingActionButton = {
-            if (route == Route.List) Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                FloatingActionButton(
-                    onClick = listen,
-                    shape = MaterialTheme.shapes.large,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = LocalBsColors.current.link,
-                ) {
-                    Icon(painterResource(R.drawable.ic_mic), contentDescription = "Voice reminder")
-                }
-                ExtendedFloatingActionButton(
-                    text = { Text("New reminder") },
-                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-                    onClick = { navigate(Route.Add()) },
-                    shape = MaterialTheme.shapes.large,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White,
-                    // The animated label isn't exposed to accessibility services on its own.
-                    modifier = Modifier.semantics { contentDescription = "New reminder" },
-                )
+            if (route == Route.List) {
+                AddReminderButtons(onNew = { navigate(Route.Add()) }, onVoice = listen)
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (route) {
+                Route.Backup -> BackupScreen(backupViewModel, onMessage = showMessage)
                 Route.List -> ReminderListScreen(
                     onEdit = { navigate(Route.Edit(it.id, it.type)) },
                     onUndoable = showUndo,

@@ -20,6 +20,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE enabled = 1 AND (trigger_at IS NOT NULL OR snooze_until IS NOT NULL)")
     suspend fun getScheduled(): List<ReminderEntity>
 
+    @Query("SELECT * FROM reminders ORDER BY created_at")
+    suspend fun getAll(): List<ReminderEntity>
+
     @Insert
     suspend fun insert(reminder: ReminderEntity): Long
 

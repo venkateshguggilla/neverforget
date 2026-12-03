@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.venky.reminder.model.AlertStyle
 import com.venky.reminder.model.ReminderType
+import com.venky.reminder.model.RepeatOn
 import com.venky.reminder.model.ReminderUnit
 import java.time.LocalDate
 import java.time.LocalTime
@@ -27,9 +28,13 @@ data class ReminderEntity(
     @ColumnInfo(name = "repeat_every") val repeatEvery: Int? = null,
     @ColumnInfo(name = "repeat_unit") val repeatUnit: ReminderUnit? = null,
 
-    // SPECIFIC_DATES
+    // SPECIFIC_DATES (and ON_DAYS, for the time)
     val dates: List<LocalDate> = emptyList(),
     @ColumnInfo(name = "time_of_day") val timeOfDay: LocalTime? = null,
+
+    // ON_DAYS: which kind of days, and the days as numbers (see RepeatOnRules).
+    @ColumnInfo(name = "repeat_on") val repeatOn: RepeatOn? = null,
+    @ColumnInfo(name = "repeat_on_days", defaultValue = "") val repeatOnDays: List<Int> = emptyList(),
 
     // Remind before (Advanced only)
     @ColumnInfo(name = "remind_before_amount") val remindBeforeAmount: Int? = null,

@@ -52,6 +52,7 @@ fun VoiceReviewDialog(
     onSetTimeManually: () -> Unit,
     onDismiss: () -> Unit,
     now: ZonedDateTime = ZonedDateTime.now(),
+    viaAi: Boolean = false,
 ) {
     val understood = review.schedule != null
     AlertDialog(
@@ -69,6 +70,7 @@ fun VoiceReviewDialog(
                     color = LocalBsColors.current.muted,
                     modifier = Modifier.semantics { contentDescription = "You said: ${review.heard}" },
                 )
+                if (viaAi) AiNote()
                 BsTextField(
                     value = review.title,
                     onValueChange = onTitleChange,

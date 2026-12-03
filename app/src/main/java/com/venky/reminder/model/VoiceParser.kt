@@ -35,6 +35,8 @@ object VoiceParser {
             override val title: String,
             val schedule: Schedule,
             override val alert: AlertStyle? = null,
+            /** A day was said but no time, so 9 AM was assumed. */
+            val timeGuessed: Boolean = false,
             /**
              * Only a time of day was said ("at 7 am", "this evening"), no day or "in ...".
              * Editing a repeat then keeps its days and changes just the time.
@@ -67,10 +69,14 @@ object VoiceParser {
 
     /** Default hour for a part of the day said without a time ("tomorrow morning"). */
     private enum class PartOfDay(val hour: Int, val pm: Boolean) {
-        MORNING(9, false), AFTERNOON(14, true), EVENING(18, true), NIGHT(21, true)
+        MORNING(9, false), NOON(12, true), LUNCH(13, true), AFTERNOON(14, true), EVENING(18, true),
+        DINNER(19, true), AFTER_DINNER(20, true), NIGHT(21, true)
     }
 
     private val DEFAULT_TIME: LocalTime = LocalTime.of(9, 0)
+
+    /** Without am/pm, a reminder isn't guessed to be earlier than this hour. */
+    private const val EARLIEST_GUESS_HOUR = 6
     private const val DEFAULT_TITLE = "Reminder"
 
     /**
@@ -111,8 +117,18 @@ object VoiceParser {
             val repeat = takeRepeat()
             val relative = if (repeat == null) takeRelative() else null
             val day = takeDay()
-            val part = take(Regex("""\b(?:in the |this |at )?(morning|afternoon|evening|night)\b"""))
-                ?.let { PartOfDay.valueOf(it.groupValues[1].uppercase()) }
+            val part = take(Regex("""\b(?:in the |this |at |around |by )?(morning|afternoon|evening|night|noon|midday)\b"""))
+                ?.let { if (it.groupValues[1] == "midday") PartOfDay.NOON else PartOfDay.valueOf(it.groupValues[1].uppercase()) }
+                // Only "at / after lunch" or "lunchtime" is a time; "buy lunch" stays in the title.
+                ?: take(Regex("""\b(?:(?:at|around|by|after) )?(?:lunch|dinner|supper) ?time\b|\b(?:at|around|by|after) (?:lunch|dinner|supper)\b"""))
+                    ?.let {
+                        val after = it.value.startsWith("after")
+                        if ("lunch" in it.value) {
+                            if (after) PartOfDay.AFTERNOON else PartOfDay.LUNCH
+                        } else {
+                            if (after) PartOfDay.AFTER_DINNER else PartOfDay.DINNER
+                        }
+                    }
             // "alarm for 6" is a time; "milk for 2 kids" isn't, so "for" only counts for alarms.
             val time = takeTime(allowFor = alert?.style == AlertStyle.ALARM)
             val title = cleanTitle(s).let { if (it == DEFAULT_TITLE && alert?.defaultTitle != null) alert.defaultTitle else it }
@@ -135,6 +151,7 @@ object VoiceParser {
                 val startDate = repeat.weekday?.let { now.toLocalDate().with(TemporalAdjusters.nextOrSame(it)) }
                     ?: day?.date
                     ?: now.toLocalDate()
+                var guessed = false
                 val start = if (repeat.unit == ReminderUnit.MINUTES || repeat.unit == ReminderUnit.HOURS) {
                     // No time said: start now, on the minute, so "every 2 hours" lands on whole minutes.
                     time?.let { at(startDate, it.resolve(pmHint)) } ?: now.truncatedTo(ChronoUnit.MINUTES)
@@ -142,10 +159,10 @@ object VoiceParser {
                     val partOfDay = part ?: repeat.part
                     val clock = time?.resolve(pmHint ?: partOfDay?.pm)
                         ?: partOfDay?.let { LocalTime.of(it.hour, 0) }
-                        ?: DEFAULT_TIME
-                    at(startDate, clock)
+                    guessed = clock == null
+                    at(startDate, clock ?: DEFAULT_TIME)
                 }
-                return understood(Schedule.Repeat(repeat.every, repeat.unit, start))
+                return understood(Schedule.Repeat(repeat.every, repeat.unit, start)).copy(timeGuessed = guessed)
             }
 
             if (day == null && time == null && part == null) {
@@ -154,14 +171,18 @@ object VoiceParser {
             }
 
             if (day != null) {
-                val clock = time?.resolve(pmHint) ?: part?.let { LocalTime.of(it.hour, 0) } ?: DEFAULT_TIME
-                val whenAt = at(day.date, clock)
+                val clock = time?.resolve(pmHint) ?: part?.let { LocalTime.of(it.hour, 0) }
+                val whenAt = at(day.date, clock ?: DEFAULT_TIME)
                 if (!whenAt.isAfter(now)) return notUnderstood("That time has already passed.")
-                return understood(Schedule.Once(whenAt))
+                return understood(Schedule.Once(whenAt)).copy(timeGuessed = clock == null)
             }
 
             // A time (or part of the day) with no day: the next time it comes round.
-            val candidates = time?.candidates(pmHint) ?: listOf(LocalTime.of(part!!.hour, 0))
+            // "at 3:15" said at 3:30 pm is tomorrow afternoon, not 3:15 tonight: the small hours only
+            // count when said ("3 am") or for an alarm ("alarm for 5").
+            val candidates = (time?.candidates(pmHint) ?: listOf(LocalTime.of(part!!.hour, 0))).let { all ->
+                if (alert?.style == AlertStyle.ALARM) all else all.filter { it.hour >= EARLIEST_GUESS_HOUR }.ifEmpty { all }
+            }
             val whenAt = listOf(now.toLocalDate(), now.toLocalDate().plusDays(1))
                 .flatMap { date -> candidates.map { at(date, it) } }
                 .filter { it.isAfter(now) }
@@ -327,6 +348,17 @@ object VoiceParser {
         s = s.replace(Regex("""\b(?:a|an) ($UNIT)\b"""), "1 $1")
         s = s.replace(Regex("""\bnoon\b"""), "12 pm").replace(Regex("""\bmidnight\b"""), "12 am")
         s = s.replace(Regex("""\b(\d{1,2})\.(\d{2})\b"""), "$1:$2") // "5.30 pm"
+        // "quarter past 3" -> 3:15, "half past 6" -> 6:30, "quarter to 5" -> 4:45
+        s = s.replace(Regex("""\bquarter past (\d{1,2})\b"""), "$1:15")
+        s = s.replace(Regex("""\bhalf past (\d{1,2})\b"""), "$1:30")
+        s = s.replace(Regex("""\bquarter to (\d{1,2})\b""")) { m ->
+            val h = m.groupValues[1].toInt()
+            "${if (h <= 1) 12 else h - 1}:45"
+        }
+        // "at like 3:15", "around like 5 pm": the filler isn't part of the title.
+        s = s.replace(Regex("""\b(at|around|by) like\b"""), "$1").replace(Regex("""\blike (?=\d)"""), "")
+        // "sometime after dinner", "sometime tomorrow": padding before a time, not part of the title.
+        s = s.replace(Regex("""\bsome ?time (?=after|around|before|at|in|on|this|tomorrow|today|tonight|next)"""), "")
         return s
     }
 
@@ -353,7 +385,11 @@ object VoiceParser {
         Regex("""^(?:set|create|add|make|give) (?:me )?(?:a |an )?(?:new )?reminder(?: for me)?\b"""),
         Regex("""^(?:remind(?:er|ers)?|remember) me\b"""),
         Regex("""^(?:remember|don'?t forget|do not forget|reminder)\b"""),
+        Regex("""^(?:don'?t|do not) let me forget\b"""),
         Regex("""^i (?:need|have|want|got) to\b"""),
+        Regex("""^i(?:'ve| have)? (?:gotta|got to|gotta go)\b"""),
+        // "ping me about", "nudge me to", even mid-sentence ("the dentist, ping me after lunch").
+        Regex("""\b(?:ping|nudge|buzz|tell|alert) me(?: about| to| when)?\b"""),
     )
     private val CONNECTIVES = setOf("to", "at", "on", "in", "for", "and", "by", "about", "that", "please", "from", "of", "me")
 

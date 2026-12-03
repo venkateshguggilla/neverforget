@@ -141,4 +141,16 @@ class ScheduleTest {
             Schedule.restoreSnooze(snoozed, now = ms(18, 9, 30)),
         )
     }
+
+    @Test
+    fun onDays_nextAndMissed() {
+        // Mondays and Wednesdays at 9. Oct 2026: Mon 19, Wed 21.
+        val gym = ReminderEntity(
+            title = "Gym", type = ReminderType.ON_DAYS, triggerAt = ms(19, 9),
+            timeOfDay = LocalTime.of(9, 0), repeatOn = RepeatOn.WEEK, repeatOnDays = listOf(1, 3),
+        )
+        assertEquals(ms(21, 9), Schedule.next(gym, ms(19, 9), zone))
+        // Phone off from Monday 8:00 to Thursday: the missed one reported is Wednesday's.
+        assertEquals(ms(21, 9), Schedule.latestMissed(gym, ms(22, 12), zone))
+    }
 }
