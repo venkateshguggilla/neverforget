@@ -25,8 +25,9 @@ not by this app), photos, files, identifiers, analytics, crash logs.
 NeverForget AI: same answers. The model download sends no user data.
 
 ## App content → Privacy policy
-Host `privacy-policy.html` on a public page (GitHub Pages, Google Sites, your website) after
-replacing `YOUR-CONTACT-EMAIL`, and paste its URL.
+Paste `https://venkateshguggilla.github.io/neverforget-privacy/` (both apps).
+It is served from the public repo `venkateshguggilla/neverforget-privacy` (GitHub Pages, `main`
+branch). When `privacy-policy.html` changes here, copy it there as `index.html` and push.
 
 ## App content → App access
 "All functionality is available without special access."
